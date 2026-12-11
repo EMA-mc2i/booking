@@ -313,8 +313,13 @@ function buildDays(){
   while(DAYS.length<limit){if(open(c))DAYS.push(iso(c));c.setDate(c.getDate()+1);if(++n>120)break}
   TODAY=RULES.server_today;
 }
+/* jour sélectionné à l'ouverture : aujourd'hui seulement s'il reste un créneau réservable (le soir, tout est passé : on propose le jour suivant) */
+function firstBookableDay(){
+  const lateM=Math.max(RULES.desk_split+RULES.desk_checkin_after,RULES.open_end-RULES.granularity);   /* dernier instant où un poste ou une salle se réserve encore */
+  return (DAYS[0]===TODAY&&nowMin()>lateM&&DAYS.length>1)?DAYS[1]:DAYS[0];
+}
 async function reloadRules(){   /* après un changement de règles ou de jours fermés */
-  RULES=await api('/rules');RULES_AT=Date.now();buildDays();if(!DAYS.includes(selDate))selDate=DAYS[0];DAYC={};
+  RULES=await api('/rules');RULES_AT=Date.now();buildDays();if(!DAYS.includes(selDate))selDate=firstBookableDay();DAYC={};
 }
 
 /* ---------- UI générale ---------- */
@@ -701,7 +706,7 @@ async function enter(){
   const first=!RULES;
   ME=await api('/me');CSRF=ME.csrf||'';
   RULES=await api('/rules');RES=await api('/resources');RULES_AT=Date.now();
-  buildDays();selDate=DAYS[0];selSlot='J';tab='home';filters=new Set();soc='all';DAYC={};
+  buildDays();selDate=firstBookableDay();selSlot='J';tab='home';filters=new Set();soc='all';DAYC={};
   $('#login').classList.remove('on');$('#topbar').style.display='flex';$('#tabs').style.display='flex';
   buildTabs();go('home');closeAll();
 }

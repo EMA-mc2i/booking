@@ -92,7 +92,10 @@ svg.plan text{font-family:inherit;pointer-events:none}
 .slots button b{display:block;font-size:13px}
 .slots button.on{border-color:var(--mag);background:#FBE0EC}
 .slots button:disabled{background:#EEF1F3;color:#98a0a5;cursor:not-allowed}
-input[type=text],input[type=email],select{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;background:#fff}
+input[type=text],input[type=email],input[type=number],input[type=time],input[type=date],select{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;background:#fff}
+.fld{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px}.fld>span:first-child{flex:1}.fld .fv{display:flex;align-items:center;gap:5px;color:#6d7377;font-size:12px}
+.fld input,.fld select{width:92px;padding:7px 8px}.fld input[type=checkbox]{width:22px;height:22px;accent-color:var(--mag)}
+.hol{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}.hol .d{width:96px;flex:0 0 auto}.hol .grow{flex:1}
 input:focus,select:focus{outline:2px solid var(--soft);border-color:var(--blue)}
 table.sheet{width:100%;border-collapse:collapse;font-size:12px}
 table.sheet th{background:#E6ECF0;text-align:left;padding:6px;border:1px solid var(--line);position:sticky;top:0}
@@ -261,9 +264,11 @@ const durL=m=>m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+pad(m%60):'');
 const fmtShort=s=>parse(s).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
 const fmtLong=s=>parse(s).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
 const SLOTN={J:'Journée entière',M:'Matin',A:'Après-midi'};
-const SLOTH={J:'8 h - 19 h',M:'8 h - 13 h',A:'13 h - 19 h'};
+/* horaires des créneaux de poste : ils suivent les règles (ouverture, coupure matin/après-midi, fermeture) */
+const SLOTH=s=>{const o=RULES.open_start,p=RULES.desk_split,e=RULES.open_end;return s==='J'?hm(o)+' - '+hm(e):s==='M'?hm(o)+' - '+hm(p):hm(p)+' - '+hm(e)};
+const slotStart=s=>s==='A'?RULES.desk_split:RULES.open_start;
 const overlap=(a,b)=>a==='J'||b==='J'||a===b;
-const slotOf=b=>b.start===480&&b.end===1140?'J':(b.start===480?'M':'A');
+const slotOf=b=>b.end-b.start>=RULES.open_end-RULES.open_start?'J':(b.start<RULES.desk_split?'M':'A');
 
 /* ---------- accès à l'API ---------- */
 const KEY='booking_email';
@@ -289,8 +294,7 @@ const resById=id=>RES.find(r=>r.id===id);
 /* L'heure vient du serveur (heure de Paris), pas du téléphone : les délais d'annulation et de confirmation se comptent là-bas. */
 let RULES_AT=Date.now(),busy=false,lastFocus=null;
 const nowMin=()=>RULES.server_minute+Math.floor((Date.now()-RULES_AT)/60000);
-const SLOTSTART={M:480,A:780,J:480};
-const deskOpenNow=s=>selDate!==TODAY||nowMin()<=SLOTSTART[s]+RULES.desk_checkin_after;   /* sinon la réservation serait libérée aussitôt */
+const deskOpenNow=s=>selDate!==TODAY||nowMin()<=slotStart(s)+RULES.desk_checkin_after;   /* sinon la réservation serait libérée aussitôt */
 const guarded=fn=>async(...a)=>{if(busy)return;busy=true;try{return await fn(...a)}finally{busy=false}};   /* pas de double clic */
 const STLAB={free:'libre',partial:'à moitié libre',taken:'occupé',team:'réservé par votre équipe',mine:'votre réservation',closed:'fermé'};
 
@@ -300,10 +304,17 @@ let selDate='',selSlot='J',filters=new Set(),tab='home',admTab='occ',soc='all',r
 let DAYC={},renderTok=0;
 const dd=()=>DAYC[selDate]||[];
 async function loadDay(d){DAYC[d]=await api('/day?day='+d);return DAYC[d]}
+/* jours proposés : jours ouvrés (ni week-end, ni jour férié ou fermeture) ; « aujourd'hui » compte en plus s'il est ouvré */
+const isClosed=d=>(RULES.holidays||[]).some(h=>h.day===d);
 function buildDays(){
   DAYS.length=0;const c=parse(RULES.server_today);let n=0;
-  while(DAYS.length<(RULES?RULES.advance_working_days+1:11)){if(![0,6].includes(c.getDay()))DAYS.push(iso(c));c.setDate(c.getDate()+1);if(++n>60)break}
+  const open=d=>![0,6].includes(d.getDay())&&!isClosed(iso(d));
+  const limit=RULES.advance_working_days+(open(c)?1:0);
+  while(DAYS.length<limit){if(open(c))DAYS.push(iso(c));c.setDate(c.getDate()+1);if(++n>120)break}
   TODAY=RULES.server_today;
+}
+async function reloadRules(){   /* après un changement de règles ou de jours fermés */
+  RULES=await api('/rules');RULES_AT=Date.now();buildDays();if(!DAYS.includes(selDate))selDate=DAYS[0];DAYC={};
 }
 
 /* ---------- UI générale ---------- */
@@ -389,7 +400,7 @@ function renderHome(){
   const mine=myBookingsToday(),mdesk=mine.filter(x=>x.r.kind==='desk'),mtimed=mine.filter(x=>x.r.kind!=='desk');
   let h='';
   if(mdesk.length){
-    h=mdesk.map(({b,r})=>`<div class="card" style="background:#FBE0EC"><div class="row sp"><div><div class="muted">Ma réservation</div><div style="font-size:20px;font-weight:700;color:var(--mag)">${esc(r.name)}</div><div>${SLOTN[slotOf(b)]} · ${SLOTH[slotOf(b)]}</div></div>${b.checked_in?'<span class="pill ok">Présence confirmée</span>':'<span class="pill mag">À confirmer</span>'}</div></div>`).join('');
+    h=mdesk.map(({b,r})=>`<div class="card" style="background:#FBE0EC"><div class="row sp"><div><div class="muted">Ma réservation</div><div style="font-size:20px;font-weight:700;color:var(--mag)">${esc(r.name)}</div><div>${SLOTN[slotOf(b)]} · ${SLOTH(slotOf(b))}</div></div>${b.checked_in?'<span class="pill ok">Présence confirmée</span>':'<span class="pill mag">À confirmer</span>'}</div></div>`).join('');
   }else{
     h=`<div class="card"><div style="font-weight:600">Aucun poste réservé ce jour</div><div class="muted" style="margin-bottom:10px">${fmtLong(selDate)}</div><button class="btn" id="goPlan">Réserver un poste</button></div>`;
   }
@@ -478,7 +489,7 @@ function openDesk(id){
       <div class="chips" style="margin-top:8px">${tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>
       ${dk.closed?'<div class="card" style="background:#EEF1F3"><b>Poste fermé</b><div class="muted">Indisponible (maintenance).</div></div>':''}
       ${it.bookings.length?`<div class="muted" style="margin:6px 0">${it.bookings.map(b=>`${SLOTN[slotOf(b)]} : <b>${b.mine?'vous':esc(b.person_name)}</b> (${esc(b.company)})`).join('<br>')}</div>`:''}
-      <div class="slots">${['M','A','J'].map(s=>`<button data-s="${s}" class="${sel===s?'on':''}" ${avail(s)?'':'disabled'}><b>${SLOTN[s]}</b>${SLOTH[s]}</button>`).join('')}</div>
+      <div class="slots">${['M','A','J'].map(s=>`<button data-s="${s}" class="${sel===s?'on':''}" ${avail(s)?'':'disabled'}><b>${SLOTN[s]}</b>${SLOTH(s)}</button>`).join('')}</div>
       <button class="btn" id="shOk" ${sel?'':'disabled'}>Réserver ${sel?'· '+SLOTN[sel].toLowerCase():''}</button>`;
     sh.querySelector('#shX').onclick=closeAll;
     sh.querySelectorAll('.slots button').forEach(b=>b.onclick=()=>{sel=b.dataset.s;draw()});
@@ -507,16 +518,18 @@ const tfree=(rid,s,e)=>!bks(rid).some(b=>b.start<e&&s<b.end);
 const tmineFree=(s,e)=>!myTimed().some(b=>b.start<e&&s<b.end);
 function tl(res){
   let h='<div class="tl">';
-  for(let m=480;m<1140;m+=30){
+  const o=RULES.open_start,e=RULES.open_end;
+  for(let m=o;m<e;m+=RULES.granularity){
     const b=bks(res.id).find(x=>x.start<=m&&m<x.end);
     h+=`<i class="${res.closed?'c':b?(b.mine?'m':'t'):'f'}"></i>`;
   }
-  return h+'</div><div class="tlh">'+[9,11,13,15,17].map(x=>`<span style="left:${(x*60-480)/660*100}%">${x} h</span>`).join('')+'</div>';
+  const marks=[];for(let x=Math.floor(o/60)+1;x*60<e;x+=2)marks.push(x);   /* repère toutes les 2 h */
+  return h+'</div><div class="tlh">'+marks.map(x=>`<span style="left:${(x*60-o)/(e-o)*100}%">${x} h</span>`).join('')+'</div>';
 }
 function renderRooms(){
   $$('#kindSeg button').forEach(b=>b.classList.toggle('on',b.dataset.k===rkind));
   $('#roomList').innerHTML=dd().map(x=>x.resource).filter(r=>r.kind===rkind).map(r=>{
-    let free=0;for(let m=480;m<1140;m+=30)if(!bks(r.id).some(x=>x.start<=m&&m<x.end))free+=30;
+    let free=0;for(let m=RULES.open_start;m<RULES.open_end;m+=RULES.granularity)if(!bks(r.id).some(x=>x.start<=m&&m<x.end))free+=RULES.granularity;
     const cap=r.kind==='bubble'?(r.capacity===1?'1 personne':r.capacity+' personnes'):r.capacity+' places';
     return `<div class="card line room" role="button" tabindex="0" aria-label="${esc(r.name)} : ${r.closed?'indisponible':'réserver'}" data-r="${esc(r.id)}"><div class="row sp"><div><b>${esc(r.name)}</b> <span class="pill">${cap}</span></div><span class="muted">${r.closed?'Indisponible':durL(free)+' libres'}</span></div>${tl(r)}</div>`;
   }).join('');
@@ -570,11 +583,11 @@ const hm24=m=>pad(Math.floor(m/60))+':'+pad(m%60);
 /* mes réservations */
 async function renderMine(tok){
   const list=await api('/bookings/mine');if(tok!==renderTok)return;
-  $('#rulesShort').textContent=RULES?`Postes : jusqu'à ${RULES.advance_working_days} jours ouvrés à l'avance, ${RULES.desk_max_days_per_week} jours maximum par semaine, annulation d'un poste possible jusqu'à ${(RULES.desk_cancel_deadline-RULES.open_start)/60} h après le début du créneau. Bulles : ${RULES.bubble_max_minutes/60} h maximum ; salles : ${RULES.room_max_minutes/60} h maximum ; créneaux de ${RULES.granularity} minutes. Une réservation non confirmée est libérée.`:'';
+  $('#rulesShort').textContent=RULES?`Postes : jusqu'à ${RULES.advance_working_days} jours ouvrés à l'avance (week-ends${RULES.holidays_auto?', jours fériés':''} et fermetures exclus), ${RULES.desk_max_days_per_week} jours maximum par semaine, annulation possible jusqu'à ${durL(RULES.desk_cancel_after)} après le début du créneau. Bulles : ${durL(RULES.bubble_max_minutes)} maximum ; salles : ${durL(RULES.room_max_minutes)} maximum ; créneaux de ${RULES.granularity} minutes, de ${hm(RULES.open_start)} à ${hm(RULES.open_end)}. Une réservation non confirmée est libérée.`:'';
   if(!list.length){$('#mineList').innerHTML='<div class="card"><b>Aucune réservation à venir</b><div class="muted" style="margin:4px 0 10px">Choisissez un poste sur le plan ou une salle.</div><button class="btn" id="m2plan">Voir le plan</button></div>';$('#m2plan').onclick=()=>go('plan');return}
   $('#mineList').innerHTML=list.map((b,i)=>{
     const r=resById(b.resource_id)||{name:b.resource_id,kind:'desk'},desk=r.kind==='desk';
-    const what=desk?`${SLOTN[slotOf(b)]} · ${SLOTH[slotOf(b)]}`:`${hm(b.start)} - ${hm(b.end)}${r.capacity>1?' · '+b.attendees+(b.attendees>1?' personnes':' personne'):''}${b.title?' · '+esc(b.title):''}`;
+    const what=desk?`${SLOTN[slotOf(b)]} · ${SLOTH(slotOf(b))}`:`${hm(b.start)} - ${hm(b.end)}${r.capacity>1?' · '+b.attendees+(b.attendees>1?' personnes':' personne'):''}${b.title?' · '+esc(b.title):''}`;
     return `<div class="card line"><div class="row sp"><div><div class="muted">${b.day===TODAY?'Aujourd\'hui':fmtLong(b.day)}${desk?'':' · '+(r.kind==='bubble'?'bulle':'salle')}</div><div style="font-size:18px;font-weight:700">${esc(r.name)}</div><div>${what}</div></div>${b.checked_in?'<span class="pill ok">Présence confirmée</span>':''}</div>
     <div class="row" style="margin-top:10px">${b.day===TODAY&&!b.checked_in?`<button class="btn small" data-ci="${i}">Confirmer ma présence</button>`:''}<button class="btn sec small" data-cx="${i}">Annuler</button></div></div>`;
   }).join('');
@@ -634,14 +647,51 @@ async function renderAdmin(tok){
     $$('[data-rm]').forEach(a=>a.onclick=()=>modal('Retirer cette personne ?',esc(a.dataset.rm)+' perd son accès et ses réservations sont supprimées.',[{label:'Non',cls:'grey'},{label:'Retirer',fn:async()=>{try{const r=await api('/admin/people/'+encodeURIComponent(a.dataset.rm),{method:'DELETE'});toast('Retiré(e) · '+r.removed_bookings+' réservation(s) supprimée(s)');renderAdmin(renderTok)}catch(e){fail(e)}}}]));
   }
   if(admTab==='rules'){
-    body.innerHTML=`<div class="card line"><b>Règles en vigueur</b><div style="margin-top:6px">
-      <div class="rb"><span style="flex:1">Réservation à l'avance</span><b>${RULES.advance_working_days} jours ouvrés</b></div>
-      <div class="rb"><span style="flex:1">Postes : maximum par semaine</span><b>${RULES.desk_max_days_per_week} jours</b></div>
-      <div class="rb"><span style="flex:1">Postes : annulation possible</span><b>${(RULES.desk_cancel_deadline-RULES.open_start)/60} h après le début</b></div>
-      <div class="rb"><span style="flex:1">Bulles</span><b>${RULES.bubble_max_minutes/60} h maximum</b></div>
-      <div class="rb"><span style="flex:1">Salles</span><b>${RULES.room_max_minutes/60} h maximum</b></div>
-      <div class="rb"><span style="flex:1">Bulles et salles</span><b>par ${RULES.granularity} min, ${hm(RULES.open_start)} - ${hm(RULES.open_end)}</b></div></div></div>
-      <div class="muted">Ces règles sont fixées dans le code (classe Rules) et seront à valider avec l'office manager. Elles ne sont pas encore modifiables ici.</div>`;
+    const hhmm=m=>pad(Math.floor(m/60))+':'+pad(m%60),toMin=t=>{const [h,m]=String(t).split(':');return (+h)*60+(+m)};
+    const num=(k,label,unit,min,max)=>`<label class="fld"><span>${label}</span><span class="fv"><input type="number" inputmode="numeric" data-rule="${k}" value="${RULES[k]}" min="${min}" max="${max}"> ${unit}</span></label>`;
+    const tim=(k,label)=>`<label class="fld"><span>${label}</span><span class="fv"><input type="time" data-rule="${k}" data-time="1" value="${hhmm(RULES[k])}" step="900"></span></label>`;
+    const upcoming=(RULES.holidays||[]).filter(h=>h.day>=TODAY);
+    body.innerHTML=`<div class="muted" style="margin-bottom:6px">Les règles s'appliquent aux nouvelles réservations ; les réservations déjà faites ne sont pas modifiées. Elles sont enregistrées dans l'onglet « Parametres » du Google Sheet.</div>
+      <div class="card line"><b>Horaires</b>
+        ${tim('open_start','Ouverture')}${tim('open_end','Fermeture')}${tim('desk_split','Coupure matin / après-midi (postes)')}
+        <label class="fld"><span>Créneau des bulles et salles</span><span class="fv"><select data-rule="granularity">${[15,30,60].map(g=>`<option value="${g}"${g===RULES.granularity?' selected':''}>${g} min</option>`).join('')}</select></span></label></div>
+      <div class="card line"><b>Postes</b>
+        ${num('advance_working_days',"Réservation à l'avance",'jours ouvrés',1,40)}${num('desk_max_days_per_week','Maximum par semaine','jours',1,5)}
+        ${num('desk_cancel_after',"Annulation possible jusqu'à",'min après le début',0,480)}
+        ${num('desk_checkin_before','Confirmation de présence : dès','min avant le début',0,240)}${num('desk_checkin_after',"Puis jusqu'à",'min après (sinon libéré)',15,480)}</div>
+      <div class="card line"><b>Bulles et salles</b>
+        ${num('bubble_max_minutes',"Durée maximale d'une bulle",'min',15,720)}${num('room_max_minutes',"Durée maximale d'une salle",'min',15,720)}
+        ${num('timed_checkin_window','Confirmation de présence','± min autour du début',0,60)}</div>
+      <div class="card line"><b>Jours fériés</b>
+        <label class="fld"><span>Fermer automatiquement les jours fériés légaux (France)</span><span class="fv"><input type="checkbox" data-rule="holidays_auto"${RULES.holidays_auto?' checked':''}></span></label></div>
+      <button class="btn" id="rulesSave" style="margin:10px 0 18px">Enregistrer les règles</button>
+      <h2>Jours fermés à venir</h2>
+      <div class="muted" style="margin-bottom:6px">Aucune réservation possible ces jours-là. Un jour fermé ajouté à la main annule les réservations déjà faites ce jour.</div>
+      ${upcoming.length?upcoming.map(h=>`<div class="hol"><span class="d">${fmtShort(h.day)}</span><span class="grow">${esc(h.label)} <span class="pill">${h.auto?'férié':'fermeture'}</span></span>${h.auto?'':`<a class="lnk" data-rmh="${esc(h.day)}">retirer</a>`}</div>`).join(''):'<div class="muted">Aucun jour fermé dans les 3 prochains mois.</div>'}
+      <div class="card" style="margin-top:8px"><div class="row"><input type="date" id="hDay" min="${TODAY}" aria-label="Jour à fermer"><input type="text" id="hLabel" maxlength="80" placeholder="Motif (ex. pont, séminaire)" aria-label="Motif"></div><div style="height:6px"></div><button class="btn sec small" id="hAdd">Fermer ce jour</button></div>`;
+    $('#rulesSave').onclick=guarded(async()=>{
+      const changes={};
+      $$('[data-rule]').forEach(el=>{
+        const k=el.dataset.rule;let v;
+        if(el.type==='checkbox')v=el.checked;else if(el.dataset.time)v=el.value?toMin(el.value):NaN;else v=el.value===''?NaN:Number(el.value);
+        if(typeof v==='number'&&!Number.isInteger(v)){changes[k]=v;return}   /* le serveur refusera : on lui laisse le message */
+        if(v!==RULES[k])changes[k]=v;
+      });
+      if(!Object.keys(changes).length){toast('Aucun changement');return}
+      try{
+        const r=await api('/admin/rules',{method:'PUT',body:changes});
+        await reloadRules();
+        toast('Règles enregistrées'+(r.cancelled.length?' · '+r.cancelled.length+' réservation(s) annulée(s)':''));
+        renderAdmin(renderTok);
+      }catch(e){fail(e)}
+    });
+    $('#hAdd').onclick=()=>{
+      const day=$('#hDay').value,label=$('#hLabel').value.trim();
+      if(!day){toast('Choisissez un jour',true);return}
+      modal('Fermer le '+fmtLong(day)+' ?','Les réservations déjà faites ce jour seront annulées.',[{label:'Non',cls:'grey'},{label:'Fermer',fn:async()=>{
+        try{const r=await api('/admin/holidays',{method:'POST',body:{day,label}});await reloadRules();toast('Jour fermé'+(r.cancelled.length?' · '+r.cancelled.length+' réservation(s) annulée(s)':''));renderAdmin(renderTok)}catch(e){fail(e)}}}]);
+    };
+    $$('[data-rmh]').forEach(a=>a.onclick=guarded(async()=>{try{await api('/admin/holidays/'+a.dataset.rmh,{method:'DELETE'});await reloadRules();toast('Jour rouvert');renderAdmin(renderTok)}catch(e){fail(e)}}));
   }
 }
 $('#admSeg').onclick=e=>{const b=e.target.closest('button');if(b){admTab=b.dataset.a;render()}};

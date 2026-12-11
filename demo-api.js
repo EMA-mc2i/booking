@@ -3,16 +3,21 @@
    Les données (fictives) sont dans le localStorage de CE navigateur : rien n'est envoyé nulle part, aucune connexion réelle. */
 (function () {
 'use strict';
-const SEED = window.DEMO_SEED, STATE_KEY = 'booking_demo_state_v1', KEY = 'booking_email';
-const R = { open_start: 480, open_end: 1140, granularity: 30, advance_working_days: 10, desk_max_days_per_week: 3,
-  bubble_max_minutes: 120, room_max_minutes: 240, desk_cancel_deadline: 540, desk_checkin_before: 60,
-  desk_checkin_after: 120, timed_checkin_window: 15 };
-const DESK_SLOTS = { M: [480, 780], A: [780, 1140], J: [480, 1140] };
-const MAX_AHEAD = 90, VIEW_BACK = 7, MAX_TEXT = 80, DAY = 864e5;
+const SEED = window.DEMO_SEED, STATE_KEY = 'booking_demo_state_v2', KEY = 'booking_email';
+/* règles par défaut ; l'administrateur peut les modifier (S.settings), comme sur le vrai serveur (onglet « Parametres ») */
+const DEF = { open_start: 480, open_end: 1140, desk_split: 780, granularity: 30, advance_working_days: 10, desk_max_days_per_week: 3,
+  bubble_max_minutes: 120, room_max_minutes: 240, desk_cancel_after: 60, desk_checkin_before: 60,
+  desk_checkin_after: 120, timed_checkin_window: 15, holidays_auto: true };
+const LIMITS = { open_start: [0, 1380], open_end: [60, 1440], desk_split: [30, 1410], granularity: [15, 60],
+  advance_working_days: [1, 40], desk_max_days_per_week: [1, 5], bubble_max_minutes: [15, 720], room_max_minutes: [15, 720],
+  desk_cancel_after: [0, 480], desk_checkin_before: [0, 240], desk_checkin_after: [15, 480], timed_checkin_window: [0, 60] };
+let R = Object.assign({}, DEF);                                          // règles en vigueur (recalculées à chaque appel)
+const MAX_AHEAD = 90, VIEW_BACK = 7, MAX_TEXT = 80, MAX_CUSTOM_HOLIDAYS = 400, DAY = 864e5;
 const pad = n => String(n).padStart(2, '0');
 const hm = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 const clone = o => JSON.parse(JSON.stringify(o));
 const overlaps = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
+const deskSlots = r => ({ M: [r.open_start, r.desk_split], A: [r.desk_split, r.open_end], J: [r.open_start, r.open_end] });
 
 /* ---------- dates (jours AAAA-MM-JJ, calculs en UTC pour ne pas dépendre du fuseau du téléphone) ---------- */
 let FAKE_NOW = null;                                                     // uniquement pour les vérifications automatiques (demoTest.run)
@@ -37,10 +42,30 @@ function isoWeekKey(t) {
   const y0 = Date.UTC(d.getUTCFullYear(), 0, 1);
   return d.getUTCFullYear() + '-' + Math.ceil(((d - y0) / DAY + 1) / 7);
 }
-function workingDaysBetween(a, b) {                                      // jours ouvrés dans ]a, b]
-  let n = 0;
-  for (let t = a + DAY; t <= b; t += DAY) if (wd(t) < 5) n++;
-  return n;
+
+/* ---------- jours fériés légaux français (mêmes que booking/holidays.py) ---------- */
+function easter(y) {                                                     // algorithme de Meeus/Jones/Butcher
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+    g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+    l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
+  return Date.UTC(y, Math.floor(n / 31) - 1, (n % 31) + 1);
+}
+const HOL_CACHE = {};
+function frenchHolidays(y) {                                             // { 'AAAA-MM-JJ': libellé }
+  if (HOL_CACHE[y]) return HOL_CACHE[y];
+  const p = easter(y), o = {};
+  o[fromMs(Date.UTC(y, 0, 1))] = "Jour de l'an";
+  o[fromMs(p + DAY)] = 'Lundi de Pâques';
+  o[fromMs(Date.UTC(y, 4, 1))] = 'Fête du Travail';
+  o[fromMs(Date.UTC(y, 4, 8))] = 'Victoire 1945';
+  o[fromMs(p + 39 * DAY)] = 'Ascension';
+  o[fromMs(p + 50 * DAY)] = 'Lundi de Pentecôte';
+  o[fromMs(Date.UTC(y, 6, 14))] = 'Fête nationale';
+  o[fromMs(Date.UTC(y, 7, 15))] = 'Assomption';
+  o[fromMs(Date.UTC(y, 10, 1))] = 'Toussaint';
+  o[fromMs(Date.UTC(y, 10, 11))] = 'Armistice 1918';
+  o[fromMs(Date.UTC(y, 11, 25))] = 'Noël';
+  return (HOL_CACHE[y] = o);
 }
 
 /* ---------- erreurs (même forme que celles de l'API) ---------- */
@@ -57,14 +82,17 @@ function mkBooking(res, day, start, end, person, attendees, title) {
 }
 function fresh(today, empty) {
   const s = { seeded_on: today, salt: Math.random().toString(36).slice(2, 10), resources: clone(SEED.resources),
-    people: clone(SEED.people), bookings: [] };
+    people: clone(SEED.people), bookings: [], settings: {}, holidays: [] };
   if (empty) return s;
   /* quelques réservations « des collègues » pour que la démonstration ne soit pas vide */
   const demoUsers = new Set(['camille.martin@mc2i.test', 'jordan.lee@pwc.test', 'alex.morin@mc2i.test']);
   const desks = s.resources.filter(r => r.kind === 'desk' && !r.closed);
   const others = s.people.filter(p => !demoUsers.has(p.email));
-  const days = [];
-  for (let t = toMs(today); days.length < 10; t += DAY) if (wd(t) < 5) days.push(fromMs(t));
+  const slots = deskSlots(DEF), days = [];
+  for (let t = toMs(today); days.length < 10; t += DAY) {
+    const d = fromMs(t);
+    if (wd(t) < 5 && !frenchHolidays(+d.slice(0, 4))[d]) days.push(d);
+  }
   days.forEach((day, di) => {
     const w = wd(toMs(day)), used = new Set();
     others.forEach((p, i) => {
@@ -72,7 +100,7 @@ function fresh(today, empty) {
       let k = (i * 7 + di * 3) % desks.length;
       while (used.has(k)) k = (k + 1) % desks.length;
       used.add(k);
-      const sl = DESK_SLOTS[i % 5 === 0 ? 'M' : i % 5 === 1 ? 'A' : 'J'];
+      const sl = slots[i % 5 === 0 ? 'M' : i % 5 === 1 ? 'A' : 'J'];
       s.bookings.push(mkBooking(desks[k].id, day, sl[0], sl[1], p.email));
     });
     if (di < 6) {
@@ -89,9 +117,67 @@ function load() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(STATE_KEY)); } catch (_) { /* état illisible : on repart de zéro */ }
   const today = parisNow().day;
-  return (s && s.resources && s.seeded_on === today) ? s : fresh(today, false);   // un jour nouveau = démonstration neuve
+  return (s && s.resources && s.settings && s.holidays && s.seeded_on === today) ? s : fresh(today, false);   // un jour nouveau = démonstration neuve
 }
 function save() { try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (_) { /* stockage plein ou refusé : la démo continue en mémoire */ } }
+
+/* ---------- règles modifiables (mêmes contrôles que service.py : validate_rules, rules_from_settings) ---------- */
+function validateRules(r) {
+  const bad = m => { throw rule('bad_rules', m, 422); };
+  Object.keys(LIMITS).forEach(name => {
+    const lim = LIMITS[name], v = r[name];
+    if (!Number.isInteger(v) || v < lim[0] || v > lim[1]) bad('Valeur invalide pour « ' + name + ' » (entier entre ' + lim[0] + ' et ' + lim[1] + ').');
+  });
+  if (typeof r.holidays_auto !== 'boolean') bad('« holidays_auto » : vrai ou faux.');
+  if (![15, 30, 60].includes(r.granularity)) bad("La durée d'un créneau est de 15, 30 ou 60 minutes.");
+  ['open_start', 'open_end', 'desk_split', 'bubble_max_minutes', 'room_max_minutes'].forEach(name => {
+    if (r[name] % r.granularity) bad('« ' + name + ' » doit être un multiple de ' + r.granularity + ' minutes.');
+  });
+  if (!(r.open_start < r.desk_split && r.desk_split < r.open_end)) bad('Il faut : ouverture < coupure matin/après-midi < fermeture.');
+  if (r.open_end - r.open_start < 2 * r.granularity) bad("La plage d'ouverture est trop courte.");
+  const span = r.open_end - r.open_start;
+  if (r.bubble_max_minutes > span || r.room_max_minutes > span) bad("La durée maximale d'une bulle ou d'une salle dépasse la plage d'ouverture.");
+}
+function rulesFromSettings(settings) {
+  const v = {};
+  Object.keys(DEF).forEach(k => {
+    if (!(k in settings)) return;
+    const raw = settings[k];
+    if (k === 'holidays_auto') { v[k] = ['TRUE', 'VRAI', '1', 'OUI', 'YES'].includes(String(raw).trim().toUpperCase()); return; }
+    const n = Number(String(raw).trim().replace(',', '.'));
+    if (Number.isFinite(n) && String(raw).trim() !== '') v[k] = Math.trunc(n);
+  });
+  const cand = Object.assign({}, DEF, v);
+  try { validateRules(cand); } catch (_) { return Object.assign({}, DEF); }
+  return cand;
+}
+const rules = () => rulesFromSettings(S.settings || {});
+
+/* ---------- calendrier : week-ends, jours fériés, fermetures ---------- */
+function calendar() {
+  const custom = {};
+  S.holidays.forEach(h => { custom[h.day] = h.label || 'Fermeture'; });
+  const label = t => { const d = fromMs(t); return custom[d] || (R.holidays_auto ? (frenchHolidays(+d.slice(0, 4))[d] || null) : null); };
+  return { label, working: t => wd(t) < 5 && !label(t) };
+}
+function workingDaysBetween(a, b, working) {                             // jours ouvrés dans ]a, b]
+  let n = 0;
+  for (let t = a + DAY; t <= b; t += DAY) if (working(t)) n++;
+  return n;
+}
+function holidayList(t0, t1) {                                           // [{day, label, auto}] entre deux dates incluses
+  const out = {};
+  if (R.holidays_auto) for (let y = new Date(t0).getUTCFullYear(); y <= new Date(t1).getUTCFullYear(); y++) {
+    const m = frenchHolidays(y);
+    Object.keys(m).forEach(d => { const t = toMs(d); if (t >= t0 && t <= t1) out[d] = { day: d, label: m[d], auto: true }; });
+  }
+  S.holidays.forEach(h => { if (h.day >= fromMs(t0) && h.day <= fromMs(t1)) out[h.day] = { day: h.day, label: h.label || 'Fermeture', auto: false }; });
+  return Object.keys(out).sort().map(k => out[k]);
+}
+function rulesView() {
+  const n = parisNow(), today = toMs(n.day);
+  return Object.assign({}, R, { server_today: n.day, server_minute: n.min, holidays: holidayList(today - VIEW_BACK * DAY, today + MAX_AHEAD * DAY) });
+}
 
 /* ---------- accès aux données ---------- */
 const getPerson = e => S.people.find(p => p.email === (e || '').trim().toLowerCase());
@@ -130,7 +216,7 @@ function pub(b, viewer) {
   return d;
 }
 
-/* ---------- règles ---------- */
+/* ---------- règles de réservation ---------- */
 function parseHm(text) {
   if (typeof text === 'number') return text;
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(text));
@@ -139,8 +225,9 @@ function parseHm(text) {
 }
 function interval(res, slot, start, end) {
   if (res.kind === 'desk') {
-    if (!DESK_SLOTS[slot]) throw rule('bad_slot', 'Choisissez matin (M), après-midi (A) ou journée (J).', 422);
-    return DESK_SLOTS[slot];
+    const sl = deskSlots(R);
+    if (!sl[slot]) throw rule('bad_slot', 'Choisissez matin (M), après-midi (A) ou journée (J).', 422);
+    return sl[slot];
   }
   if (start == null || end == null) throw rule('bad_time', "Indiquez l'heure de début et de fin.", 422);
   const s = parseHm(start), e = parseHm(end);
@@ -154,11 +241,13 @@ function book(email, b) {
   const who = person(email), res = resource(b.resource_id);
   const dms = toMs(b.day);
   if (isNaN(dms)) throw rule('bad_day', 'Date invalide : ' + JSON.stringify(b.day) + ' (format AAAA-MM-JJ).', 422);
-  const day = fromMs(dms), now = parisNow(), tms = toMs(now.day);
+  const day = fromMs(dms), now = parisNow(), tms = toMs(now.day), cal = calendar();
   if (res.closed) throw rule('resource_closed', res.name + ' est fermé(e).');
   if (wd(dms) >= 5) throw rule('weekend', 'Pas de réservation le week-end.', 422);
+  const closure = cal.label(dms);
+  if (closure) throw rule('holiday', 'Fermé ce jour : ' + closure + '.', 422);
   if (dms < tms) throw rule('past', 'Cette date est passée.', 422);
-  if ((dms - tms) / DAY > MAX_AHEAD || (dms > tms && workingDaysBetween(tms, dms) > R.advance_working_days))
+  if ((dms - tms) / DAY > MAX_AHEAD || (dms > tms && workingDaysBetween(tms, dms, cal.working) > R.advance_working_days))
     throw rule('too_early', "Réservation possible jusqu'à " + R.advance_working_days + " jours ouvrés à l'avance.", 422);
   const [s, e] = interval(res, b.slot, b.start, b.end);
   const att = b.attendees === undefined ? 1 : b.attendees;
@@ -198,7 +287,7 @@ function book(email, b) {
   toReplace.forEach(x => { S.bookings = S.bookings.filter(y => y.id !== x.id); });
   return withHm(nb);
 }
-function cancelLimit(res, b) { return res.kind === 'desk' ? b.start + (R.desk_cancel_deadline - R.open_start) : b.start; }
+function cancelLimit(res, b) { return res.kind === 'desk' ? b.start + R.desk_cancel_after : b.start; }
 function cancel(email, id) {
   const who = person(email), b = S.bookings.find(x => x.id === id);
   if (!b) throw notFound('Réservation');
@@ -271,10 +360,10 @@ function occupancy(email, from, to) {
   if (isNaN(t0)) throw rule('bad_day', 'Date invalide : ' + JSON.stringify(from) + ' (format AAAA-MM-JJ).', 422);
   if (isNaN(t1)) throw rule('bad_day', 'Date invalide : ' + JSON.stringify(to) + ' (format AAAA-MM-JJ).', 422);
   if (t1 < t0 || (t1 - t0) / DAY > 62) throw rule('bad_range', 'Période invalide (62 jours maximum).', 422);
-  const desks = new Set(S.resources.filter(r => r.kind === 'desk').map(r => r.id));
+  const desks = new Set(S.resources.filter(r => r.kind === 'desk').map(r => r.id)), cal = calendar();
   const openDesks = S.resources.filter(r => r.kind === 'desk' && !r.closed).length, out = [];
   for (let t = t0; t <= t1; t += DAY) {
-    if (wd(t) >= 5) continue;
+    if (!cal.working(t)) continue;
     const day = fromMs(t), bs = bookingsOn(day), deskBs = bs.filter(b => desks.has(b.resource_id));
     const people = [...new Set(deskBs.map(b => b.person))];
     const companies = people.map(p => (getPerson(p) || { company: '' }).company);
@@ -283,6 +372,49 @@ function occupancy(email, from, to) {
       meeting_minutes: bs.filter(b => !desks.has(b.resource_id)).reduce((a, b) => a + b.end - b.start, 0) });
   }
   return out;
+}
+function cancelNonWorking() {                                            // réservations à venir tombées sur un jour désormais fermé
+  const cal = calendar(), today = toMs(parisNow().day);
+  const gone = S.bookings.filter(b => toMs(b.day) >= today && !cal.working(toMs(b.day)));
+  S.bookings = S.bookings.filter(b => !gone.includes(b));
+  return gone;
+}
+function updateRules(email, changes) {
+  admin(email);
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length)
+    throw rule('bad_rules', 'Aucune règle à modifier.', 422);
+  const unknown = Object.keys(changes).filter(k => !(k in DEF)).sort();
+  if (unknown.length) throw rule('bad_rules', 'Règle inconnue : ' + unknown.join(', ') + '.', 422);
+  validateRules(Object.assign({}, R, changes));
+  Object.keys(changes).forEach(k => { S.settings[k] = typeof changes[k] === 'boolean' ? (changes[k] ? '1' : '0') : String(changes[k]); });
+  R = rules();
+  const cancelled = 'holidays_auto' in changes ? cancelNonWorking() : [];
+  return { rules: clone(R), cancelled: cancelled.map(withHm) };
+}
+function addHoliday(email, b) {
+  admin(email);
+  const t = toMs(b.day);
+  if (isNaN(t)) throw rule('bad_day', 'Date invalide : ' + JSON.stringify(b.day) + ' (format AAAA-MM-JJ).', 422);
+  const today = toMs(parisNow().day), day = fromMs(t);
+  if (t < today) throw rule('past', 'Cette date est passée.', 422);
+  if (wd(t) >= 5) throw rule('weekend', 'Ce jour est déjà fermé (week-end).', 422);
+  if (t > today + 366 * DAY) throw rule('bad_range', 'Date trop lointaine (un an au plus).', 422);
+  const label = (b.label || '').trim() || 'Fermeture';
+  if ([...label].length > MAX_TEXT) throw rule('too_long_text', 'Libellé limité à ' + MAX_TEXT + ' caractères.', 422);
+  if (!S.holidays.some(h => h.day === day) && S.holidays.length >= MAX_CUSTOM_HOLIDAYS)
+    throw rule('too_many', 'Trop de jours de fermeture enregistrés : supprimez les plus anciens.', 422);
+  const i = S.holidays.findIndex(h => h.day === day);
+  if (i >= 0) S.holidays[i] = { day, label }; else S.holidays.push({ day, label });
+  return { holiday: { day, label, auto: false }, cancelled: cancelNonWorking().map(withHm) };
+}
+function removeHoliday(email, d) {
+  admin(email);
+  const t = toMs(d);
+  if (isNaN(t)) throw rule('bad_day', 'Date invalide : ' + JSON.stringify(d) + ' (format AAAA-MM-JJ).', 422);
+  const day = fromMs(t);
+  if (!S.holidays.some(h => h.day === day)) throw notFound('Jour de fermeture');
+  S.holidays = S.holidays.filter(h => h.day !== day);
+  return { removed: d };
 }
 function addPerson(email, b) {
   const adm = admin(email);
@@ -311,6 +443,7 @@ function removePerson(email, target) {
 
 /* ---------- les routes de l'API ---------- */
 S = load();
+R = rules();
 window.demoApi = async function (path, opts) {
   opts = opts || {};
   const method = (opts.method || 'GET').toUpperCase(), body = opts.body || {};
@@ -318,9 +451,10 @@ window.demoApi = async function (path, opts) {
   const email = (localStorage.getItem(KEY) || '').trim().toLowerCase();
   if (!email) throw err(401, 'auth', 'Non connecté.');
   let m, out;
+  R = rules();
   releaseNoShows();
   if (method === 'GET' && p === '/me') out = person(email);
-  else if (method === 'GET' && p === '/rules') { person(email); const n = parisNow(); out = Object.assign({}, R, { server_today: n.day, server_minute: n.min }); }
+  else if (method === 'GET' && p === '/rules') { person(email); out = rulesView(); }
   else if (method === 'GET' && p === '/resources') { person(email); const k = q.get('kind'); out = S.resources.filter(r => !k || r.kind === k); }
   else if (method === 'GET' && p === '/day') { person(email); out = dayView(q.get('day'), q.get('kind'), email); }
   else if (method === 'GET' && p === '/presence') { person(email); out = presence(q.get('day'), email); }
@@ -333,6 +467,9 @@ window.demoApi = async function (path, opts) {
   else if (method === 'GET' && p === '/admin/people') { admin(email); out = S.people; }
   else if (method === 'POST' && p === '/admin/people') out = addPerson(email, body);
   else if (method === 'DELETE' && (m = /^\/admin\/people\/(.+)$/.exec(p))) out = removePerson(email, decodeURIComponent(m[1]));
+  else if (method === 'PUT' && p === '/admin/rules') out = updateRules(email, body);
+  else if (method === 'POST' && p === '/admin/holidays') out = addHoliday(email, body);
+  else if (method === 'DELETE' && (m = /^\/admin\/holidays\/([^/]+)$/.exec(p))) out = removeHoliday(email, decodeURIComponent(m[1]));
   else if (method === 'POST' && p === '/admin/release-no-shows') { admin(email); out = []; }
   else throw err(404, 'not_found', 'Not Found');
   if (method !== 'GET') save();
@@ -340,14 +477,15 @@ window.demoApi = async function (path, opts) {
 };
 window.demoReset = function () { try { localStorage.removeItem(STATE_KEY); localStorage.removeItem(KEY); } catch (_) { /* rien */ } location.reload(); };
 /* point d'entrée pour les vérifications automatiques (comparaison avec les règles Python) */
-window.demoTest = { reset: function (empty) { S = fresh(parisNow().day, !!empty); save(); }, now: parisNow,
-  /* joue demo_src/parity_steps.json et renvoie le résultat normalisé, comparable à celui de parity_py.py */
+window.demoTest = { reset: function (empty) { S = fresh(parisNow().day, !!empty); R = rules(); save(); }, now: parisNow,
+  holidays: function (y) { return clone(frenchHolidays(y)); },
+  /* joue demo_src/parity_steps*.json et renvoie le résultat normalisé, comparable à celui de parity_py.py */
   run: async function (steps, fakeNow) {
     FAKE_NOW = fakeNow || null;                                          // ex. {day:'2026-12-14', min:630}
-    try { return await this._run(steps); } finally { FAKE_NOW = null; S = load(); }
+    try { return await this._run(steps); } finally { FAKE_NOW = null; S = load(); R = rules(); }
   },
   _run: async function (steps) {
-    S = fresh(parisNow().day, true);
+    S = fresh(parisNow().day, true); R = rules();
     const today = parisNow().day, tok = { today, 'not-a-date': 'not-a-date' }, ids = {};
     let t = toMs(today), n = 0;
     while (n < 12) { t += DAY; if (wd(t) < 5) tok['nd' + (++n)] = fromMs(t); }
@@ -356,8 +494,9 @@ window.demoTest = { reset: function (empty) { S = fresh(parisNow().day, !!empty)
     tok.far = fromMs(toMs(today) + 200 * DAY);
     const rs = v => typeof v === 'string' ? (v.charAt(0) === '$' ? (ids[v.slice(1)] || v) : (tok[v] || v)) : v;
     const out = [], saveKey = localStorage.getItem(KEY);
+    const sortedRules = r => Object.keys(r).sort().map(k => [k, r[k]]);
     for (const st of steps) {
-      const a = {}; Object.keys(st.args).forEach(k => { a[k] = rs(st.args[k]); });
+      const a = {}; Object.keys(st.args).forEach(k => { a[k] = st.args[k] !== null && typeof st.args[k] === 'object' ? st.args[k] : rs(st.args[k]); });
       localStorage.setItem(KEY, st.as);
       try {
         let res;
@@ -390,6 +529,19 @@ window.demoTest = { reset: function (empty) { S = fresh(parisNow().day, !!empty)
         } else if (st.op === 'removePerson') {
           const r = await window.demoApi('/admin/people/' + encodeURIComponent(a.email), { method: 'DELETE' });
           res = ['rm', r.removed_bookings];
+        } else if (st.op === 'updateRules') {
+          const r = await window.demoApi('/admin/rules', { method: 'PUT', body: a.changes });
+          res = ['rules', sortedRules(r.rules), r.cancelled.length];
+        } else if (st.op === 'rules') {
+          const r = await window.demoApi('/rules');
+          const keep = {}; Object.keys(r).forEach(k => { if (k !== 'holidays' && k !== 'server_today' && k !== 'server_minute') keep[k] = r[k]; });
+          res = ['view', sortedRules(keep), r.holidays.filter(h => h.day >= a.from && h.day <= a.to).map(h => [h.day, h.label, h.auto])];
+        } else if (st.op === 'addHoliday') {
+          const r = await window.demoApi('/admin/holidays', { method: 'POST', body: a });
+          res = ['h', r.holiday.day, r.holiday.label, r.cancelled.length];
+        } else if (st.op === 'removeHoliday') {
+          const r = await window.demoApi('/admin/holidays/' + a.day, { method: 'DELETE' });
+          res = ['rmh', r.removed];
         }
         out.push({ ok: res });
       } catch (e) { out.push({ code: e.code, status: e.status }); }

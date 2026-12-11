@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#DD0061">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Booking">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<title>Réservation de postes, bulles et salles</title>
+<style>
+:root{--mag:#DD0061;--blue:#006A9E;--ink:#3C3C3B;--bg:#F2F7FA;--line:#D5E1E8;--free:#DCEBF3;--taken:#BFC5CA;--closed:#8E9498;--soft:#7FB7D3}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg);font-size:14px}
+button{font:inherit;color:inherit;cursor:pointer}
+#app{position:relative;display:flex;flex-direction:column;background:#fff;height:100dvh;overflow:hidden}
+@media(min-width:481px){
+  body{display:flex;justify-content:center;align-items:center;min-height:100vh;background:#E3ECF1}
+  #app{width:390px;height:820px;border-radius:30px;box-shadow:0 12px 40px rgba(37,48,59,.25);border:8px solid #2b2b2a}
+}
+#devBar{background:var(--ink);color:#fff;font-size:11px;text-align:center;padding:3px 8px;display:none}
+.screen{display:none;flex:1;overflow-y:auto;padding:14px 16px 20px}
+.screen.on{display:block}
+header.top{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line);background:#fff}
+header.top h1{font-size:16px;margin:0;color:var(--mag);font-weight:700}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--blue);color:#fff;border:0;font-weight:700;font-size:12px}
+nav.tabs{display:flex;border-top:1px solid var(--line);background:#fff;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{flex:1;border:0;background:none;padding:8px 2px 7px;font-size:10.5px;color:#5b6266;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav.tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav.tabs button.on{color:var(--mag);font-weight:600}
+h2{font-size:15px;margin:16px 0 8px;color:var(--blue)}
+h2:first-child{margin-top:2px}
+.card{background:var(--bg);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.card.line{background:#fff;border:1px solid var(--line)}
+.muted{color:#6d7377;font-size:12px}
+.btn{border:0;border-radius:10px;padding:11px 14px;font-weight:600;background:var(--mag);color:#fff;width:100%}
+.btn.sec{background:#fff;color:var(--blue);border:1.5px solid var(--blue)}
+.btn.grey{background:#E6ECF0;color:var(--ink)}
+.btn.small{width:auto;padding:7px 12px;font-size:12.5px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;align-items:center;gap:10px}
+.sp{justify-content:space-between}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin:0 -4px 4px}
+.strip button{flex:0 0 auto;min-width:50px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:6px 4px;text-align:center;line-height:1.15}
+.strip button .w{display:block;font-size:10.5px;color:#5b6266;text-transform:uppercase}
+.strip button .n{display:block;font-size:17px;font-weight:700}
+.strip button.on{background:var(--mag);color:#fff;border-color:var(--mag)}
+.strip button.on .w{color:#fff}
+.strip button.today:not(.on){border-color:var(--mag)}
+.seg{display:flex;background:#E6ECF0;border-radius:10px;padding:3px;gap:3px;margin-bottom:10px}
+.seg button{flex:1;border:0;background:none;border-radius:8px;padding:6px 4px;font-size:12.5px}
+.seg button.on{background:#fff;color:var(--blue);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 10px;font-size:12px}
+.chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.bar{height:10px;border-radius:6px;background:#fff;overflow:hidden;display:flex;border:1px solid var(--line)}
+.bar i{display:block;height:100%}
+.big{font-size:30px;font-weight:700;color:var(--blue);line-height:1}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:600;background:#E6ECF0}
+.pill.ok{background:#DDF1E4;color:#1d6b3a}
+.pill.mag{background:#FBE0EC;color:var(--mag)}
+.list .item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.list .item:last-child{border-bottom:0}
+.list .grow{flex:1;min-width:0}
+.list .t{font-weight:600}
+.dot{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:12px;flex:0 0 auto}
+.legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;margin:6px 0 2px}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid #9bb}
+svg.plan{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
+svg.plan .desk{cursor:pointer}
+svg.plan .desk rect{stroke-width:1}
+svg.plan .desk.dim{opacity:.22}
+svg.plan text{font-family:inherit;pointer-events:none}
+#overlay{position:absolute;inset:0;background:rgba(37,48,59,.45);display:none;z-index:20}
+#overlay.on{display:block}
+#sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:20px 20px 0 0;padding:16px 16px 22px;z-index:21;transform:translateY(105%);transition:transform .22s;max-height:85%;overflow:auto}
+#sheet.on{transform:none}
+#modalBox{position:absolute;left:18px;right:18px;top:50%;transform:translateY(-50%);background:#fff;border-radius:16px;padding:18px;z-index:22;display:none}
+#modalBox.on{display:block}
+#modalBox h3,#sheet h3{margin:0 0 6px;font-size:16px;color:var(--mag)}
+.mbtns{display:flex;gap:8px;margin-top:14px}
+#toast{position:absolute;left:16px;right:16px;bottom:74px;background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;z-index:30;opacity:0;transform:translateY(10px);transition:all .2s;pointer-events:none}
+#toast.on{opacity:1;transform:none}
+#toast.err{background:#B3261E}
+.slots{display:flex;gap:6px;margin:10px 0}
+.slots button{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:8px 4px;font-size:12px;line-height:1.25}
+.slots button b{display:block;font-size:13px}
+.slots button.on{border-color:var(--mag);background:#FBE0EC}
+.slots button:disabled{background:#EEF1F3;color:#98a0a5;cursor:not-allowed}
+input[type=text],input[type=email],select{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;background:#fff}
+input:focus,select:focus{outline:2px solid var(--soft);border-color:var(--blue)}
+table.sheet{width:100%;border-collapse:collapse;font-size:12px}
+table.sheet th{background:#E6ECF0;text-align:left;padding:6px;border:1px solid var(--line);position:sticky;top:0}
+table.sheet td{padding:5px 6px;border:1px solid var(--line)}
+.logo{height:26px;width:auto;display:block;margin-left:auto;align-self:flex-start}
+#login{display:none;flex:1;overflow-y:auto;padding:26px 22px;flex-direction:column}
+#login.on{display:flex}
+#login h1{font-size:24px;color:var(--mag);margin:18px 0 4px}
+.or{text-align:center;color:#8a9094;font-size:12px;margin:12px 0}
+.install{background:#FFF7E0;border:1px solid #F0DCA0;border-radius:12px;padding:10px 12px;font-size:12px;margin-top:14px}
+a.lnk{color:var(--blue);cursor:pointer;text-decoration:underline}
+.rb{display:flex;align-items:center;gap:6px;font-size:12px;margin:5px 0}
+.rb .lab{width:78px;flex:0 0 auto}
+.rb .num{width:70px;text-align:right;flex:0 0 auto;color:#6d7377}
+.rb .bar{flex:1}
+.tl{display:flex;gap:2px;margin-top:8px}
+.tl i{flex:1;height:16px;border-radius:3px;background:var(--free);border:1px solid #b7d3e2}
+.tl i.t{background:var(--taken);border-color:#a9b0b5}
+.tl i.m{background:var(--mag);border-color:#a00047}
+.tl i.c{background:var(--closed);border-color:#6b7175}
+.tlh{position:relative;height:12px;margin-top:2px}
+.tlh span{position:absolute;transform:translateX(-50%);font-size:10px;color:#5b6266}
+svg.plan .desk:focus{outline:none}
+svg.plan .desk:focus-visible rect{stroke:#DD0061;stroke-width:3}
+.room:focus-visible,.btn:focus-visible,button:focus-visible{outline:3px solid #DD0061;outline-offset:2px}
+.room{cursor:pointer}
+label.l{display:block;font-size:12px;color:#6d7377;margin:8px 0 3px}
+.loading{padding:30px 0;text-align:center;color:#6d7377}
+</style>
+<meta name="robots" content="noindex,nofollow">
+<script>window.DEMO=true</script>
+<script src="demo-data.js"></script>
+<script src="demo-api.js"></script>
+</head>
+<body>
+<div id="app">
+  <div id="devBar">Mode développement : connexion sans mot de passe, usage local uniquement</div>
+
+  <section id="login" class="on">
+    <img class="logo" style="margin:0;height:32px" src="logo-mc2i.png" alt="mc2i">
+    <h1>Réservation de postes et de salles</h1>
+    <div class="muted">Nouvel open space · mc2i et PwC</div>
+    <div style="height:22px"></div>
+    <div id="loginDev" style="display:none">
+      <div class="muted" style="margin-bottom:6px">Entrer avec un profil de démonstration</div>
+      <button class="btn sec" data-as="camille.martin@mc2i.test" style="margin-bottom:8px">Camille Martin (mc2i)</button>
+      <button class="btn sec" data-as="jordan.lee@pwc.test" style="margin-bottom:8px">Jordan Lee (PwC)</button>
+      <button class="btn sec" data-as="alex.morin@mc2i.test" style="margin-bottom:8px">Alex Morin (administrateur)</button>
+      <div class="or">ou saisir une adresse</div>
+    </div>
+    <div id="loginProd" style="display:none">
+      <a class="btn" id="btnGoogle" href="/auth/google/start" style="display:none;text-align:center;text-decoration:none;box-sizing:border-box">Continuer avec mon compte Google mc2i</a>
+      <div class="or" id="orProd" style="display:none">ou, pour les collaborateurs PwC</div>
+      <label class="l" for="linkMail">Votre adresse professionnelle</label>
+      <input type="email" id="linkMail" placeholder="prenom.nom@pwc.com" autocomplete="email">
+      <div style="height:8px"></div>
+      <button class="btn sec" id="btnLink">Recevoir un lien de connexion par mail</button>
+    </div>
+    <div id="loginDevForm">
+      <input type="email" id="loginMail" placeholder="prenom.nom@votre-societe.fr" autocomplete="email" aria-label="Adresse mail">
+      <div style="height:8px"></div>
+      <button class="btn" id="btnLogin">Se connecter</button>
+    </div>
+    <div id="loginMsg" class="muted" style="margin-top:10px" role="status" aria-live="polite"></div>
+    <div class="install"><b>Installer sur votre téléphone</b><br>iPhone : bouton Partager, puis « Sur l'écran d'accueil ».<br>Android : menu du navigateur, puis « Installer l'application ».</div>
+    <div style="flex:1"></div>
+  </section>
+
+  <header class="top" id="topbar" style="display:none">
+    <h1 id="ttl">Accueil</h1>
+    <button class="avatar" id="btnAvatar" aria-label="Mon compte">?</button>
+  </header>
+
+  <section id="s-home" class="screen">
+    <div id="hello" style="font-size:18px;font-weight:700"></div>
+    <div class="muted" id="helloSub" style="margin-bottom:10px"></div>
+    <div class="strip" data-strip></div>
+    <div id="homeMine"></div>
+    <h2>Disponibilité du jour</h2>
+    <div class="card" id="homeAvail"></div>
+    <h2>Mon équipe présente</h2>
+    <div class="card line" id="homeTeam"></div>
+    <div id="homeAlert"></div>
+    <div style="margin-top:14px"><img class="logo" src="logo-mc2i.png" alt="mc2i"></div>
+  </section>
+
+  <section id="s-plan" class="screen">
+    <div class="strip" data-strip></div>
+    <div class="seg" id="slotSeg">
+      <button data-s="J" class="on">Journée</button><button data-s="M">Matin</button><button data-s="A">Après-midi</button>
+    </div>
+    <div class="chips" id="filters">
+      <button class="chip" data-f="dual">Double écran</button>
+      <button class="chip" data-f="window">Près des fenêtres</button>
+      <button class="chip" data-f="quiet">Zone calme</button>
+    </div>
+    <svg class="plan" id="plan" viewBox="0 0 360 400" role="img" aria-label="Plan de l'open space"></svg>
+    <div class="legend">
+      <span><i style="background:var(--free);border-color:var(--blue)"></i>Libre</span>
+      <span><i style="background:linear-gradient(90deg,var(--free) 50%,var(--taken) 50%)"></i>Une demi-journée libre</span>
+      <span><i style="background:var(--taken)"></i>Occupé</span>
+      <span><i style="background:var(--blue)"></i>Mon équipe</span>
+      <span><i style="background:var(--mag)"></i>Mon poste</span>
+      <span><i style="background:var(--closed)"></i>Fermé</span>
+    </div>
+    <div class="muted" style="margin-top:6px">Touchez un poste pour le réserver. Bulles et salles : onglet « Salles ».</div>
+  </section>
+
+  <section id="s-rooms" class="screen">
+    <div class="strip" data-strip></div>
+    <div class="seg" id="kindSeg">
+      <button data-k="room" class="on">Salles de réunion</button><button data-k="bubble">Bulles</button>
+    </div>
+    <div id="roomList"></div>
+    <div class="legend">
+      <span><i style="background:var(--free);border-color:#b7d3e2"></i>Libre</span>
+      <span><i style="background:var(--taken)"></i>Occupé</span>
+      <span><i style="background:var(--mag)"></i>Ma réservation</span>
+      <span><i style="background:var(--closed)"></i>Fermé</span>
+    </div>
+    <div class="muted" style="margin-top:6px">Touchez une ligne pour réserver. Créneaux de 30 minutes.</div>
+  </section>
+
+  <section id="s-mine" class="screen">
+    <div id="mineList"></div>
+    <div class="card" style="margin-top:12px"><b>Règles</b><div class="muted" id="rulesShort"></div></div>
+  </section>
+
+  <section id="s-team" class="screen">
+    <div class="strip" data-strip></div>
+    <div class="seg" id="socSeg">
+      <button data-c="all" class="on">Tous</button><button data-c="mc2i">mc2i</button><button data-c="PwC">PwC</button><button data-c="team">Mon équipe</button>
+    </div>
+    <input type="text" id="teamSearch" placeholder="Rechercher un nom ou une équipe">
+    <div id="teamCount" class="muted" style="margin:10px 0 2px"></div>
+    <div class="list" id="teamList"></div>
+  </section>
+
+  <section id="s-admin" class="screen">
+    <div class="seg" id="admSeg">
+      <button data-a="occ" class="on">Occupation</button><button data-a="desks">Postes</button><button data-a="people">Collaborateurs</button><button data-a="rules">Règles</button>
+    </div>
+    <div id="admBody"></div>
+  </section>
+
+  <nav class="tabs" id="tabs" style="display:none"></nav>
+
+  <div id="overlay"></div>
+  <div id="sheet" role="dialog" aria-modal="true" aria-label="Réservation" tabindex="-1"></div>
+  <div id="modalBox" role="dialog" aria-modal="true" aria-label="Confirmation" tabindex="-1"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<script>
+'use strict';
+/* ---------- utilitaires ---------- */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const pad=n=>String(n).padStart(2,'0');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>new Date(s+'T12:00:00');
+const strip=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const initials=n=>n.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase();
+const hm=m=>Math.floor(m/60)+' h'+(m%60?' '+pad(m%60):'');
+const durL=m=>m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+pad(m%60):'');
+const fmtShort=s=>parse(s).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
+const fmtLong=s=>parse(s).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+const SLOTN={J:'Journée entière',M:'Matin',A:'Après-midi'};
+const SLOTH={J:'8 h - 19 h',M:'8 h - 13 h',A:'13 h - 19 h'};
+const overlap=(a,b)=>a==='J'||b==='J'||a===b;
+const slotOf=b=>b.start===480&&b.end===1140?'J':(b.start===480?'M':'A');
+
+/* ---------- accès à l'API ---------- */
+const KEY='booking_email';
+let ME=null,RES=[],RULES=null,MODE='',CSRF='';
+async function api(path,opts){
+  opts=opts||{};
+  if(window.DEMO)return window.demoApi(path,opts);   /* version de démonstration (GitHub Pages) : API simulée dans le navigateur */
+  let r;
+  /* mode prod : la session est dans un cookie que le script ne voit pas ; seul le jeton anti-CSRF est renvoyé en en-tête.
+     mode dev (local) : adresse saisie, gardée dans le navigateur. */
+  const headers={'Content-Type':'application/json'};
+  if(MODE==='dev')headers['X-User-Email']=localStorage.getItem(KEY)||'';else if(CSRF)headers['X-CSRF-Token']=CSRF;
+  try{r=await fetch('/api'+path,{method:opts.method||'GET',headers,credentials:'same-origin',body:opts.body?JSON.stringify(opts.body):undefined})}
+  catch(_){throw new Error('Réseau indisponible : vérifiez votre connexion et réessayez.')}
+  let data=null;try{data=await r.json()}catch(_){}
+  if(!r.ok){
+    const m=data&&(data.message||(typeof data.detail==='string'?data.detail:(Array.isArray(data.detail)&&data.detail[0]&&data.detail[0].msg)))||('Erreur '+r.status);
+    const e=new Error(m);e.code=data&&data.code;e.status=r.status;throw e;
+  }
+  return data;
+}
+const resById=id=>RES.find(r=>r.id===id);
+/* L'heure vient du serveur (heure de Paris), pas du téléphone : les délais d'annulation et de confirmation se comptent là-bas. */
+let RULES_AT=Date.now(),busy=false,lastFocus=null;
+const nowMin=()=>RULES.server_minute+Math.floor((Date.now()-RULES_AT)/60000);
+const SLOTSTART={M:480,A:780,J:480};
+const deskOpenNow=s=>selDate!==TODAY||nowMin()<=SLOTSTART[s]+RULES.desk_checkin_after;   /* sinon la réservation serait libérée aussitôt */
+const guarded=fn=>async(...a)=>{if(busy)return;busy=true;try{return await fn(...a)}finally{busy=false}};   /* pas de double clic */
+const STLAB={free:'libre',partial:'à moitié libre',taken:'occupé',team:'réservé par votre équipe',mine:'votre réservation',closed:'fermé'};
+
+/* ---------- état ---------- */
+const DAYS=[];let TODAY='';
+let selDate='',selSlot='J',filters=new Set(),tab='home',admTab='occ',soc='all',rkind='room';
+let DAYC={},renderTok=0;
+const dd=()=>DAYC[selDate]||[];
+async function loadDay(d){DAYC[d]=await api('/day?day='+d);return DAYC[d]}
+function buildDays(){
+  DAYS.length=0;const c=parse(RULES.server_today);let n=0;
+  while(DAYS.length<(RULES?RULES.advance_working_days+1:11)){if(![0,6].includes(c.getDay()))DAYS.push(iso(c));c.setDate(c.getDate()+1);if(++n>60)break}
+  TODAY=RULES.server_today;
+}
+
+/* ---------- UI générale ---------- */
+const ICONS={
+ home:'<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+ plan:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>',
+ rooms:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+ mine:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>',
+ team:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M17 5a3.2 3.2 0 0 1 0 6.200M22 20c0-2.800-1.800-4.800-4.500-5.600"/></svg>',
+ admin:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>'
+};
+function buildTabs(){
+  const t=[['home','Accueil'],['plan','Plan'],['rooms','Salles'],['mine','Mes résas'],['team','Équipe']];
+  if(ME.role==='admin')t.push(['admin','Admin']);
+  $('#tabs').innerHTML=t.map(([k,l])=>`<button data-t="${k}">${ICONS[k]}<span>${l}</span></button>`).join('');
+  $$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.t));
+}
+const TITLES={home:'Accueil',plan:'Plan des postes',rooms:'Bulles et salles',mine:'Mes réservations',team:'Qui est là ?',admin:'Administration'};
+function go(t){
+  tab=t;
+  $$('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+t));
+  $$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  $('#ttl').textContent=TITLES[t];
+  render();
+}
+function toast(msg,err){const e=$('#toast');e.textContent=msg;e.className='on'+(err?' err':'');clearTimeout(toast.t);toast.t=setTimeout(()=>e.className='',3200)}
+const BG='#login,#topbar,.screen,#tabs';
+function openOverlay(){
+  if(!$('#overlay').classList.contains('on'))lastFocus=document.activeElement;
+  $('#overlay').classList.add('on');
+  $$(BG).forEach(e=>e.inert=true);   /* le clavier et le lecteur d'écran restent dans la fenêtre ouverte */
+  setTimeout(()=>{const d=$('#sheet.on')||$('#modalBox.on');if(d)d.focus()},40);
+}
+function closeAll(){
+  const was=$('#overlay').classList.contains('on');
+  $('#overlay').classList.remove('on');$('#sheet').classList.remove('on');$('#modalBox').classList.remove('on');
+  $$(BG).forEach(e=>e.inert=false);
+  if(was&&lastFocus&&lastFocus.isConnected&&lastFocus.focus)lastFocus.focus();
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#overlay').classList.contains('on'))closeAll()});
+$('#overlay').onclick=closeAll;
+function modal(title,html,btns){
+  const m=$('#modalBox');
+  m.innerHTML=`<h3>${esc(title)}</h3><div>${html}</div><div class="mbtns"></div>`;
+  btns.forEach(b=>{const e=document.createElement('button');e.className='btn '+(b.cls||'');e.textContent=b.label;e.onclick=()=>{closeAll();b.fn&&b.fn()};m.querySelector('.mbtns').appendChild(e)});
+  $('#sheet').classList.remove('on');openOverlay();m.classList.add('on');
+}
+function fail(e){
+  if(e.status===401||(e.status===403&&/autoris/i.test(e.message))){logout(e.message);return}   /* session expirée ou personne retirée de la liste */
+  closeAll();toast(e.message||'Erreur',true);
+}
+async function refresh(){DAYC={};await render()}
+function renderStrips(){
+  $$('[data-strip]').forEach(el=>{
+    el.innerHTML=DAYS.map(d=>{const dt=parse(d);return `<button data-d="${d}" class="${d===selDate?'on':''} ${d===TODAY?'today':''}"><span class="w">${dt.toLocaleDateString('fr-FR',{weekday:'short'})}</span><span class="n">${dt.getDate()}</span></button>`}).join('');
+    el.querySelectorAll('button').forEach(b=>b.onclick=()=>{selDate=b.dataset.d;render()});
+  });
+}
+
+/* ---------- rendu ---------- */
+async function render(){
+  if(!ME)return;
+  const tok=++renderTok;
+  renderStrips();
+  $('#btnAvatar').textContent=initials(ME.name);
+  try{
+    if(['home','plan','rooms'].includes(tab)){await loadDay(selDate);if(tok!==renderTok)return}
+    if(tab==='home')renderHome();
+    if(tab==='plan')renderPlan();
+    if(tab==='rooms')renderRooms();
+    if(tab==='mine')await renderMine(tok);
+    if(tab==='team')await renderTeam(tok);
+    if(tab==='admin')await renderAdmin(tok);
+  }catch(e){fail(e)}
+}
+function myBookingsToday(){
+  const out=[];dd().forEach(it=>it.bookings.forEach(b=>{if(b.mine)out.push({b,r:it.resource})}));
+  return out.sort((x,y)=>x.b.start-y.b.start);
+}
+function renderHome(){
+  $('#hello').textContent='Bonjour '+ME.name.split(' ')[0];
+  $('#helloSub').textContent=ME.company+' · '+(ME.team||'')+' · '+fmtLong(selDate);
+  const mine=myBookingsToday(),mdesk=mine.filter(x=>x.r.kind==='desk'),mtimed=mine.filter(x=>x.r.kind!=='desk');
+  let h='';
+  if(mdesk.length){
+    h=mdesk.map(({b,r})=>`<div class="card" style="background:#FBE0EC"><div class="row sp"><div><div class="muted">Ma réservation</div><div style="font-size:20px;font-weight:700;color:var(--mag)">${esc(r.name)}</div><div>${SLOTN[slotOf(b)]} · ${SLOTH[slotOf(b)]}</div></div>${b.checked_in?'<span class="pill ok">Présence confirmée</span>':'<span class="pill mag">À confirmer</span>'}</div></div>`).join('');
+  }else{
+    h=`<div class="card"><div style="font-weight:600">Aucun poste réservé ce jour</div><div class="muted" style="margin-bottom:10px">${fmtLong(selDate)}</div><button class="btn" id="goPlan">Réserver un poste</button></div>`;
+  }
+  h+=mtimed.map(({b,r})=>`<div class="card" style="background:#E3F1F8"><div class="row sp"><div><div class="muted">Ma réservation · ${r.kind==='bubble'?'bulle':'salle'}</div><div style="font-size:20px;font-weight:700;color:var(--blue)">${esc(r.name)}</div><div>${hm(b.start)} - ${hm(b.end)}${b.title?' · '+esc(b.title):''}</div></div>${b.checked_in?'<span class="pill ok">Présence confirmée</span>':''}</div></div>`).join('');
+  h+='<button class="btn sec" id="goRooms" style="margin-bottom:12px">Réserver une salle ou une bulle</button>';
+  $('#homeMine').innerHTML=h;
+  const g=$('#goPlan');if(g)g.onclick=()=>go('plan');
+  $('#goRooms').onclick=()=>go('rooms');
+  const desks=dd().filter(x=>x.resource.kind==='desk'),open=desks.filter(x=>!x.resource.closed);
+  const occupied=open.filter(x=>x.bookings.length).length,free=open.length-occupied;
+  const persons=new Map();desks.forEach(x=>x.bookings.forEach(b=>persons.set(b.person_id,b)));
+  const m=[...persons.values()].filter(b=>b.company==='mc2i').length,p=persons.size-m,n=open.length||1;
+  $('#homeAvail').innerHTML=`<div class="row sp"><div><span class="big">${free}</span> <span class="muted">postes libres sur ${open.length}</span></div><div class="muted" style="text-align:right">${m} mc2i<br>${p} PwC</div></div>
+    <div class="bar" style="margin-top:10px"><i style="width:${m/n*100}%;background:var(--blue)"></i><i style="width:${p/n*100}%;background:var(--soft)"></i></div>
+    <div class="muted" style="margin-top:6px">Bleu foncé : mc2i · Bleu clair : PwC (personnes présentes)</div>`;
+  const team=[...persons.values()].filter(b=>b.team===ME.team&&b.company===ME.company&&!b.mine);
+  $('#homeTeam').innerHTML=team.length?team.slice(0,5).map(b=>`<div class="row" style="margin:4px 0"><span class="dot" style="background:var(--blue);width:28px;height:28px;font-size:11px">${esc(initials(b.person_name))}</span><span style="flex:1">${esc(b.person_name)}</span><span class="pill">${esc(b.resource_id)} · ${slotOf(b)==='J'?'jour':slotOf(b)==='M'?'matin':'après-midi'}</span></div>`).join(''):'<span class="muted">Personne de votre équipe n\'a réservé ce jour.</span>';
+  const need=selDate===TODAY&&mine.find(x=>!x.b.checked_in);
+  $('#homeAlert').innerHTML=need?`<div class="card" style="background:#FFF7E0;margin-top:12px"><b>Rappel</b><div class="muted">Confirmez votre présence pour ${esc(need.r.name)} (onglet « Mes résas »), sinon la réservation sera libérée.</div></div>`:'';
+}
+
+/* plan des postes */
+function buildPlan(){
+  const s=$('#plan');
+  let h=`<defs><pattern id="half" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#DCEBF3"/><rect y="3" width="6" height="3" fill="#BFC5CA"/></pattern></defs>`;
+  h+=`<rect x="6" y="6" width="348" height="388" rx="10" fill="#fff" stroke="#9bb" />`;
+  h+=`<rect x="30" y="3" width="300" height="6" fill="#9ED0E8"/><text x="180" y="22" text-anchor="middle" font-size="8" fill="#6d7377">Fenêtres</text>`;
+  [['A',0,0],['B',2,0],['C',0,1],['D',2,1]].forEach(([z,c,r])=>{
+    const x=14+c*84,y=(r===0?40:208);
+    h+=`<rect x="${x}" y="${y}" width="164" height="130" rx="8" fill="${z==='D'?'#F2F7FA':'#FAFCFD'}" stroke="#E0E9EE" stroke-dasharray="3 3"/><text x="${x+8}" y="${y+10}" font-size="8" font-weight="700" fill="#006A9E">Zone ${z}${z==='D'?' · calme':''}</text>`;
+  });
+  h+=`<rect x="14" y="348" width="76" height="40" rx="6" fill="#E6ECF0"/><text x="52" y="372" text-anchor="middle" font-size="8" fill="#6d7377">Entrée</text>`;
+  h+=`<rect class="roomsLink" x="110" y="348" width="110" height="40" rx="6" fill="#DCEBF3" stroke="#006A9E" style="cursor:pointer"/><text x="165" y="365" text-anchor="middle" font-size="8" font-weight="700" fill="#006A9E">Salles et bulles</text><text x="165" y="377" text-anchor="middle" font-size="7" fill="#006A9E">toucher pour réserver</text>`;
+  h+=`<rect x="240" y="348" width="100" height="40" rx="6" fill="#E6ECF0"/><text x="290" y="372" text-anchor="middle" font-size="8" fill="#6d7377">Espace café</text>`;
+  RES.filter(r=>r.kind==='desk').forEach(d=>{
+    h+=`<g class="desk" data-id="${esc(d.id)}"><rect x="${d.x}" y="${d.y}" width="25" height="22" rx="4"/><text x="${d.x+12.5}" y="${d.y+14}" text-anchor="middle" font-size="9" font-weight="600">${esc(d.id.slice(1))}</text></g>`;
+  });
+  s.innerHTML=h;
+  s.querySelectorAll('.desk').forEach(g=>{
+    g.setAttribute('role','button');g.setAttribute('tabindex','0');
+    g.onclick=()=>openDesk(g.dataset.id);
+    g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openDesk(g.dataset.id)}};
+  });
+  s.querySelectorAll('.roomsLink').forEach(g=>g.onclick=()=>go('rooms'));
+}
+const FILL={free:['#DCEBF3','#006A9E','#25303B'],partial:['url(#half)','#006A9E','#25303B'],taken:['#BFC5CA','#8E9498','#5b6165'],team:['#006A9E','#004a70','#fff'],mine:['#DD0061','#a00047','#fff'],closed:['#8E9498','#6b7175','#fff']};
+function deskState(it,slot){
+  if(it.resource.closed)return 'closed';
+  const hit=it.bookings.find(b=>overlap(slotOf(b),slot));
+  if(hit){
+    if(hit.mine)return 'mine';
+    if(hit.team&&hit.team===ME.team&&hit.company===ME.company)return 'team';
+    return 'taken';
+  }
+  if(slot==='J'&&it.bookings.length)return 'partial';
+  return 'free';
+}
+function renderPlan(){
+  if(!$('#plan').children.length)buildPlan();
+  $$('#slotSeg button').forEach(b=>b.classList.toggle('on',b.dataset.s===selSlot));
+  $$('#filters .chip').forEach(c=>c.classList.toggle('on',filters.has(c.dataset.f)));
+  const items={};dd().forEach(it=>items[it.resource.id]=it);
+  $$('#plan .desk').forEach(g=>{
+    const it=items[g.dataset.id];if(!it)return;
+    const dk=it.resource,st=deskState(it,selSlot),f=FILL[st];
+    const r=g.querySelector('rect'),t=g.querySelector('text');
+    r.setAttribute('fill',f[0]);r.setAttribute('stroke',f[1]);t.setAttribute('fill',f[2]);
+    t.textContent=st==='closed'?'×':dk.id.slice(1);
+    g.setAttribute('aria-label','Poste '+dk.id+' : '+STLAB[st]);
+    g.classList.toggle('dim',[...filters].some(k=>!dk[k]));
+  });
+}
+$('#slotSeg').onclick=e=>{const b=e.target.closest('button');if(b){selSlot=b.dataset.s;render()}};
+$('#filters').onclick=e=>{const c=e.target.closest('.chip');if(c){const k=c.dataset.f;filters.has(k)?filters.delete(k):filters.add(k);render()}};
+
+function openDesk(id){
+  const it=dd().find(x=>x.resource.id===id);if(!it)return;
+  const dk=it.resource;
+  const tags=['Zone '+dk.zone];if(dk.dual)tags.push('Double écran');if(dk.window)tags.push('Près de la fenêtre');if(dk.quiet)tags.push('Zone calme');
+  const avail=s=>!dk.closed&&deskOpenNow(s)&&!it.bookings.some(b=>overlap(slotOf(b),s));
+  let sel=avail(selSlot)?selSlot:['J','M','A'].find(avail)||null;
+  const sh=$('#sheet');
+  function draw(){
+    sh.innerHTML=`<div class="row sp"><h3>${esc(dk.name)}</h3><button class="btn grey small" id="shX">Fermer</button></div>
+      <div class="muted">${fmtLong(selDate)}</div>
+      <div class="chips" style="margin-top:8px">${tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>
+      ${dk.closed?'<div class="card" style="background:#EEF1F3"><b>Poste fermé</b><div class="muted">Indisponible (maintenance).</div></div>':''}
+      ${it.bookings.length?`<div class="muted" style="margin:6px 0">${it.bookings.map(b=>`${SLOTN[slotOf(b)]} : <b>${b.mine?'vous':esc(b.person_name)}</b> (${esc(b.company)})`).join('<br>')}</div>`:''}
+      <div class="slots">${['M','A','J'].map(s=>`<button data-s="${s}" class="${sel===s?'on':''}" ${avail(s)?'':'disabled'}><b>${SLOTN[s]}</b>${SLOTH[s]}</button>`).join('')}</div>
+      <button class="btn" id="shOk" ${sel?'':'disabled'}>Réserver ${sel?'· '+SLOTN[sel].toLowerCase():''}</button>`;
+    sh.querySelector('#shX').onclick=closeAll;
+    sh.querySelectorAll('.slots button').forEach(b=>b.onclick=()=>{sel=b.dataset.s;draw()});
+    sh.querySelector('#shOk').onclick=()=>bookDesk(id,sel,false);
+  }
+  draw();openOverlay();sh.classList.add('on');
+}
+const bookDesk=guarded((id,slot,replace)=>bookDeskNow(id,slot,replace));
+async function bookDeskNow(id,slot,replace){
+  try{
+    await api('/bookings',{method:'POST',body:{resource_id:id,day:selDate,slot,replace}});
+    closeAll();await refresh();toast('Réservé : poste '+id+' · '+fmtShort(selDate)+' · '+SLOTN[slot].toLowerCase());
+  }catch(e){
+    if(e.code==='already_has_desk'&&!replace){
+      modal('Remplacer votre réservation ?','Vous avez déjà un poste sur ce créneau ce jour-là. La nouvelle réservation remplacera l\'ancienne.',[{label:'Garder l\'ancienne',cls:'grey'},{label:'Remplacer',fn:()=>bookDesk(id,slot,true)}]);
+      return;
+    }
+    fail(e);
+  }
+}
+
+/* bulles et salles */
+const bks=rid=>{const it=dd().find(x=>x.resource.id===rid);return it?it.bookings:[]};
+const myTimed=()=>dd().filter(x=>x.resource.kind!=='desk').flatMap(x=>x.bookings).filter(b=>b.mine);
+const tfree=(rid,s,e)=>!bks(rid).some(b=>b.start<e&&s<b.end);
+const tmineFree=(s,e)=>!myTimed().some(b=>b.start<e&&s<b.end);
+function tl(res){
+  let h='<div class="tl">';
+  for(let m=480;m<1140;m+=30){
+    const b=bks(res.id).find(x=>x.start<=m&&m<x.end);
+    h+=`<i class="${res.closed?'c':b?(b.mine?'m':'t'):'f'}"></i>`;
+  }
+  return h+'</div><div class="tlh">'+[9,11,13,15,17].map(x=>`<span style="left:${(x*60-480)/660*100}%">${x} h</span>`).join('')+'</div>';
+}
+function renderRooms(){
+  $$('#kindSeg button').forEach(b=>b.classList.toggle('on',b.dataset.k===rkind));
+  $('#roomList').innerHTML=dd().map(x=>x.resource).filter(r=>r.kind===rkind).map(r=>{
+    let free=0;for(let m=480;m<1140;m+=30)if(!bks(r.id).some(x=>x.start<=m&&m<x.end))free+=30;
+    const cap=r.kind==='bubble'?(r.capacity===1?'1 personne':r.capacity+' personnes'):r.capacity+' places';
+    return `<div class="card line room" role="button" tabindex="0" aria-label="${esc(r.name)} : ${r.closed?'indisponible':'réserver'}" data-r="${esc(r.id)}"><div class="row sp"><div><b>${esc(r.name)}</b> <span class="pill">${cap}</span></div><span class="muted">${r.closed?'Indisponible':durL(free)+' libres'}</span></div>${tl(r)}</div>`;
+  }).join('');
+  $$('#roomList .room').forEach(c=>{
+    c.onclick=()=>openTimed(c.dataset.r);
+    c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openTimed(c.dataset.r)}};
+  });
+}
+$('#kindSeg').onclick=e=>{const b=e.target.closest('button');if(b){rkind=b.dataset.k;renderRooms()}};
+function openTimed(id){
+  const r=resById(id)||dd().find(x=>x.resource.id===id).resource;
+  const lim=r.kind==='bubble'?RULES.bubble_max_minutes:RULES.room_max_minutes,step=RULES.granularity;
+  const nowM=selDate===TODAY?nowMin():-1;  /* pas de créneau déjà commencé depuis plus de 15 min (il ne serait plus confirmable) */
+  const S=[];for(let s=RULES.open_start;s<RULES.open_end;s+=step)if((nowM<0||s+RULES.timed_checkin_window>=nowM)&&tfree(id,s,s+step)&&tmineFree(s,s+step))S.push(s);
+  const maxD=s=>{let d=step;while(d<lim&&s+d+step<=RULES.open_end&&tfree(id,s+d,s+d+step)&&tmineFree(s+d,s+d+step))d+=step;return d};
+  let st=(!r.closed&&S.length)?(S.find(s=>s>=Math.max(540,nowM))??S[0]):null,du=st===null?60:Math.min(60,maxD(st)),att=1,title='';
+  const sh=$('#sheet'),q=x=>sh.querySelector(x);
+  function draw(){
+    const todays=bks(id).slice().sort((a,b)=>a.start-b.start);
+    const md=st===null?0:maxD(st);if(du>md)du=md;
+    let form='';
+    if(r.closed){form='<div class="card" style="background:#EEF1F3;margin-top:8px"><b>Indisponible</b><div class="muted">Fermé par l\'administrateur.</div></div>'}
+    else if(st===null){form='<div class="card" style="background:#EEF1F3;margin-top:8px"><b>Aucun créneau libre</b><div class="muted">Tout est pris ce jour-là, ou vous avez déjà une autre réservation de bulle ou de salle sur les créneaux restants.</div></div>'}
+    else{
+      const durs=[];for(let d=step;d<=md;d+=step)durs.push(d);
+      form=`<div class="row" style="gap:8px;align-items:flex-start"><div style="flex:1"><label class="l" for="tStart">Début</label><select id="tStart">${S.map(s=>`<option value="${s}" ${s===st?'selected':''}>${hm(s)}</option>`).join('')}</select></div><div style="flex:1"><label class="l" for="tDur">Durée</label><select id="tDur">${durs.map(d=>`<option value="${d}" ${d===du?'selected':''}>${durL(d)}</option>`).join('')}</select></div></div>`
+        +(r.capacity>1?`<label class="l" for="tAtt">Nombre de personnes (maximum ${r.capacity})</label><select id="tAtt">${Array.from({length:r.capacity},(_,i)=>`<option ${i+1===att?'selected':''}>${i+1}</option>`).join('')}</select>`:'')
+        +(r.kind==='room'?`<label class="l" for="tTitle">Objet (facultatif)</label><input type="text" id="tTitle" maxlength="80" value="${esc(title)}" placeholder="Ex. point projet">`:'')
+        +`<button class="btn" id="shOk" style="margin-top:14px">Réserver · ${hm(st)} - ${hm(st+du)}</button>`;
+    }
+    sh.innerHTML=`<div class="row sp"><h3>${esc(r.name)}</h3><button class="btn grey small" id="shX">Fermer</button></div>
+      <div class="muted">${fmtLong(selDate)} · ${r.kind==='bubble'?'bulle':'salle'} de ${r.capacity} place${r.capacity>1?'s':''} · durée maximale ${lim/60} h</div>
+      ${todays.length?`<div class="muted" style="margin:8px 0">${todays.map(b=>`${hm(b.start)} - ${hm(b.end)} : <b>${b.mine?'vous':esc(b.person_name)}</b> (${esc(b.company)})${b.title?' · '+esc(b.title):''}`).join('<br>')}</div>`:''}
+      ${form}`;
+    q('#shX').onclick=closeAll;
+    if(q('#tStart'))q('#tStart').onchange=e=>{st=+e.target.value;draw()};
+    if(q('#tDur'))q('#tDur').onchange=e=>{du=+e.target.value;draw()};
+    if(q('#tAtt'))q('#tAtt').onchange=e=>{att=+e.target.value};
+    if(q('#tTitle'))q('#tTitle').oninput=e=>{title=e.target.value};
+    if(q('#shOk'))q('#shOk').onclick=guarded(async()=>{
+      try{
+        await api('/bookings',{method:'POST',body:{resource_id:id,day:selDate,start:hm24(st),end:hm24(st+du),attendees:att,title:title.trim()}});
+        closeAll();await refresh();toast('Réservé : '+r.name+' · '+fmtShort(selDate)+' · '+hm(st)+' - '+hm(st+du));
+      }catch(e){fail(e)}
+    });
+  }
+  draw();openOverlay();sh.classList.add('on');
+}
+const hm24=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+
+/* mes réservations */
+async function renderMine(tok){
+  const list=await api('/bookings/mine');if(tok!==renderTok)return;
+  $('#rulesShort').textContent=RULES?`Postes : jusqu'à ${RULES.advance_working_days} jours ouvrés à l'avance, ${RULES.desk_max_days_per_week} jours maximum par semaine, annulation d'un poste possible jusqu'à ${(RULES.desk_cancel_deadline-RULES.open_start)/60} h après le début du créneau. Bulles : ${RULES.bubble_max_minutes/60} h maximum ; salles : ${RULES.room_max_minutes/60} h maximum ; créneaux de ${RULES.granularity} minutes. Une réservation non confirmée est libérée.`:'';
+  if(!list.length){$('#mineList').innerHTML='<div class="card"><b>Aucune réservation à venir</b><div class="muted" style="margin:4px 0 10px">Choisissez un poste sur le plan ou une salle.</div><button class="btn" id="m2plan">Voir le plan</button></div>';$('#m2plan').onclick=()=>go('plan');return}
+  $('#mineList').innerHTML=list.map((b,i)=>{
+    const r=resById(b.resource_id)||{name:b.resource_id,kind:'desk'},desk=r.kind==='desk';
+    const what=desk?`${SLOTN[slotOf(b)]} · ${SLOTH[slotOf(b)]}`:`${hm(b.start)} - ${hm(b.end)}${r.capacity>1?' · '+b.attendees+(b.attendees>1?' personnes':' personne'):''}${b.title?' · '+esc(b.title):''}`;
+    return `<div class="card line"><div class="row sp"><div><div class="muted">${b.day===TODAY?'Aujourd\'hui':fmtLong(b.day)}${desk?'':' · '+(r.kind==='bubble'?'bulle':'salle')}</div><div style="font-size:18px;font-weight:700">${esc(r.name)}</div><div>${what}</div></div>${b.checked_in?'<span class="pill ok">Présence confirmée</span>':''}</div>
+    <div class="row" style="margin-top:10px">${b.day===TODAY&&!b.checked_in?`<button class="btn small" data-ci="${i}">Confirmer ma présence</button>`:''}<button class="btn sec small" data-cx="${i}">Annuler</button></div></div>`;
+  }).join('');
+  $$('[data-cx]').forEach(e=>e.onclick=()=>{const b=list[e.dataset.cx],r=resById(b.resource_id)||{name:b.resource_id};
+    modal('Annuler cette réservation ?',`${esc(r.name)} · ${esc(fmtLong(b.day))}. Elle redevient disponible pour les autres.`,[{label:'Non',cls:'grey'},{label:'Annuler la réservation',fn:async()=>{try{await api('/bookings/'+b.id,{method:'DELETE'});await refresh();toast('Réservation annulée')}catch(x){fail(x)}}}])});
+  $$('[data-ci]').forEach(e=>e.onclick=async()=>{const b=list[e.dataset.ci];try{await api('/bookings/'+b.id+'/checkin',{method:'POST'});await refresh();toast('Présence confirmée')}catch(x){fail(x)}});
+}
+
+/* équipe */
+let PRES=[];
+async function renderTeam(tok){
+  PRES=await api('/presence?day='+selDate);if(tok!==renderTok)return;
+  drawTeam();
+}
+function drawTeam(){
+  const q=strip($('#teamSearch').value||'');
+  let rows=PRES.slice();
+  if(soc==='mc2i'||soc==='PwC')rows=rows.filter(r=>r.company===soc);
+  if(soc==='team')rows=rows.filter(r=>r.team===ME.team&&r.company===ME.company);
+  if(q)rows=rows.filter(r=>strip(r.person_name+' '+(r.team||'')).includes(q));
+  const m=PRES.filter(r=>r.company==='mc2i').length,p=PRES.length-m;
+  $('#teamCount').textContent=`${PRES.length} présents ce jour · ${m} mc2i · ${p} PwC · ${rows.length} affichés`;
+  $('#teamList').innerHTML=rows.length?rows.map(r=>`<div class="item"><span class="dot" style="background:${r.company==='mc2i'?'var(--blue)':'var(--soft)'}">${esc(initials(r.person_name))}</span><div class="grow"><div class="t">${esc(r.person_name)}${r.mine?' (vous)':''}</div><div class="muted">${esc(r.company)} · ${esc(r.team||'')}</div></div><div style="text-align:right"><span class="pill">${esc(r.resource_id)}</span><div class="muted">${slotOf(r)==='J'?'journée':slotOf(r)==='M'?'matin':'après-midi'}</div></div></div>`).join(''):'<div class="muted" style="padding:14px 0">Aucun résultat.</div>';
+}
+$('#socSeg').onclick=e=>{const b=e.target.closest('button');if(b){soc=b.dataset.c;$$('#socSeg button').forEach(x=>x.classList.toggle('on',x===b));drawTeam()}};
+$('#teamSearch').oninput=drawTeam;
+
+/* administration */
+async function renderAdmin(tok){
+  $$('#admSeg button').forEach(b=>b.classList.toggle('on',b.dataset.a===admTab));
+  const body=$('#admBody');
+  if(admTab==='occ'){
+    const rows=await api('/admin/occupancy?day_from='+DAYS[0]+'&day_to='+DAYS[DAYS.length-1]);if(tok!==renderTok)return;
+    const openRooms=RES.filter(r=>r.kind!=='desk'&&!r.closed).length;
+    body.innerHTML='<div class="muted" style="margin-bottom:8px">Occupation des postes ouverts, par jour (mc2i en bleu foncé, PwC en bleu clair). Statistiques agrégées, sans suivi individuel.</div>'
+      +rows.map(r=>{const n=r.open_desks||1,pm=r.people_mc2i/n*100,pp=r.people_pwc/n*100;return `<div class="rb"><span class="lab">${fmtShort(r.day)}</span><div class="bar"><i style="width:${pm}%;background:var(--blue)"></i><i style="width:${pp}%;background:var(--soft)"></i></div><span class="num">${Math.round(pm+pp)} % · ${r.occupied_desks}/${r.open_desks}</span></div>`}).join('')
+      +'<h2>Bulles et salles</h2><div class="muted" style="margin-bottom:8px">Heures réservées sur les heures ouvertes.</div>'
+      +rows.map(r=>{const pct=openRooms?r.meeting_minutes/(openRooms*(RULES.open_end-RULES.open_start))*100:0;return `<div class="rb"><span class="lab">${fmtShort(r.day)}</span><div class="bar"><i style="width:${pct}%;background:var(--blue)"></i></div><span class="num">${Math.round(pct)} % · ${(r.meeting_minutes/60).toFixed(1).replace('.',',')} h</span></div>`}).join('');
+  }
+  if(admTab==='desks'){
+    const closed=RES.filter(d=>d.closed);
+    const opt=d=>`<option value="${esc(d.id)}">${esc(d.name)}${d.closed?' (fermé)':''}</option>`;
+    body.innerHTML=`<div class="card"><b>Fermer ou rouvrir un poste, une bulle ou une salle</b><div class="row" style="margin-top:8px"><select id="admDesk"><optgroup label="Bulles et salles">${RES.filter(d=>d.kind!=='desk').map(opt).join('')}</optgroup><optgroup label="Postes">${RES.filter(d=>d.kind==='desk').map(opt).join('')}</optgroup></select><button class="btn small" id="admToggle">Valider</button></div></div>
+      <div class="muted">Fermés : ${closed.length?closed.map(d=>esc(d.name)).join(', '):'aucun'}</div>`;
+    $('#admToggle').onclick=()=>{
+      const dk=resById($('#admDesk').value);
+      const doIt=async()=>{try{const r=await api('/admin/resources/'+dk.id+'/closed',{method:'POST',body:{closed:!dk.closed}});RES=await api('/resources');await refresh();toast(dk.name+(r.closed?' : fermé(e)'+(r.cancelled.length?' · '+r.cancelled.length+' réservation(s) annulée(s)':''):' : rouvert(e)'))}catch(e){fail(e)}};
+      if(dk.closed)doIt();else modal('Fermer : '+dk.name+' ?','Les réservations à venir seront annulées.',[{label:'Non',cls:'grey'},{label:'Fermer',fn:doIt}]);
+    };
+  }
+  if(admTab==='people'){
+    const ppl=await api('/admin/people');if(tok!==renderTok)return;
+    body.innerHTML=`<div class="muted" style="margin-bottom:6px">Source : Google Sheet « Collaborateurs » (annuaire et liste des accès). Une adresse absente de la liste ne peut pas se connecter.</div>
+      <div class="card"><input type="email" id="npMail" placeholder="adresse mail" style="margin-bottom:6px"><div class="row"><input type="text" id="npName" placeholder="Prénom Nom"><select id="npSoc" style="width:90px"><option>mc2i</option><option>PwC</option></select></div><div style="height:6px"></div><div class="row"><input type="text" id="npTeam" placeholder="Équipe"><button class="btn small" id="npAdd">Ajouter</button></div></div>
+      <div style="max-height:300px;overflow:auto"><table class="sheet"><tr><th>Nom</th><th>Société</th><th>Équipe</th><th></th></tr>${ppl.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.company)}</td><td>${esc(p.team)}</td><td>${p.email===ME.email?'':`<a class="lnk" data-rm="${esc(p.email)}">retirer</a>`}</td></tr>`).join('')}</table></div>`;
+    $('#npAdd').onclick=async()=>{try{await api('/admin/people',{method:'POST',body:{email:$('#npMail').value.trim(),name:$('#npName').value.trim(),company:$('#npSoc').value,team:$('#npTeam').value.trim()}});toast('Ajouté(e) à la liste');renderAdmin(renderTok)}catch(e){fail(e)}};
+    $$('[data-rm]').forEach(a=>a.onclick=()=>modal('Retirer cette personne ?',esc(a.dataset.rm)+' perd son accès et ses réservations sont supprimées.',[{label:'Non',cls:'grey'},{label:'Retirer',fn:async()=>{try{const r=await api('/admin/people/'+encodeURIComponent(a.dataset.rm),{method:'DELETE'});toast('Retiré(e) · '+r.removed_bookings+' réservation(s) supprimée(s)');renderAdmin(renderTok)}catch(e){fail(e)}}}]));
+  }
+  if(admTab==='rules'){
+    body.innerHTML=`<div class="card line"><b>Règles en vigueur</b><div style="margin-top:6px">
+      <div class="rb"><span style="flex:1">Réservation à l'avance</span><b>${RULES.advance_working_days} jours ouvrés</b></div>
+      <div class="rb"><span style="flex:1">Postes : maximum par semaine</span><b>${RULES.desk_max_days_per_week} jours</b></div>
+      <div class="rb"><span style="flex:1">Postes : annulation possible</span><b>${(RULES.desk_cancel_deadline-RULES.open_start)/60} h après le début</b></div>
+      <div class="rb"><span style="flex:1">Bulles</span><b>${RULES.bubble_max_minutes/60} h maximum</b></div>
+      <div class="rb"><span style="flex:1">Salles</span><b>${RULES.room_max_minutes/60} h maximum</b></div>
+      <div class="rb"><span style="flex:1">Bulles et salles</span><b>par ${RULES.granularity} min, ${hm(RULES.open_start)} - ${hm(RULES.open_end)}</b></div></div></div>
+      <div class="muted">Ces règles sont fixées dans le code (classe Rules) et seront à valider avec l'office manager. Elles ne sont pas encore modifiables ici.</div>`;
+  }
+}
+$('#admSeg').onclick=e=>{const b=e.target.closest('button');if(b){admTab=b.dataset.a;render()}};
+
+/* ---------- connexion ---------- */
+async function enter(){
+  const first=!RULES;
+  ME=await api('/me');CSRF=ME.csrf||'';
+  RULES=await api('/rules');RES=await api('/resources');RULES_AT=Date.now();
+  buildDays();selDate=DAYS[0];selSlot='J';tab='home';filters=new Set();soc='all';DAYC={};
+  $('#login').classList.remove('on');$('#topbar').style.display='flex';$('#tabs').style.display='flex';
+  buildTabs();go('home');closeAll();
+}
+async function login(email){
+  const box=$('#loginMsg');box.textContent='';
+  localStorage.setItem(KEY,email.trim().toLowerCase());
+  try{await enter()}catch(e){
+    localStorage.removeItem(KEY);ME=null;
+    box.innerHTML=e.status===403?'<span style="color:#B3261E"><b>Adresse non autorisée.</b> Contactez l\'administrateur pour être ajouté(e) à la liste.</span>':'<span style="color:#B3261E">'+esc(e.message)+'</span>';
+  }
+}
+async function logout(msg,serverSide){
+  if(serverSide&&MODE!=='dev'){try{await fetch('/auth/logout',{method:'POST',credentials:'same-origin'})}catch(_){}}
+  ME=null;CSRF='';localStorage.removeItem(KEY);closeAll();
+  $('#topbar').style.display='none';$('#tabs').style.display='none';$$('.screen').forEach(s=>s.classList.remove('on'));$('#login').classList.add('on');
+  $('#loginMsg').textContent=msg||'';
+}
+$('#btnLogin').onclick=()=>{const m=$('#loginMail').value.trim();if(!m){$('#loginMsg').textContent='Saisissez votre adresse.';return}login(m)};
+$('#loginMail').onkeydown=e=>{if(e.key==='Enter')$('#btnLogin').click()};
+$$('[data-as]').forEach(b=>b.onclick=()=>login(b.dataset.as));
+$('#btnLink').onclick=async()=>{
+  const m=$('#linkMail').value.trim(),box=$('#loginMsg');
+  if(!m){box.textContent='Saisissez votre adresse.';return}
+  $('#btnLink').disabled=true;
+  try{
+    const r=await fetch('/auth/pwc/request',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email:m})});
+    if(r.status===429)box.innerHTML='<span style="color:#B3261E">Trop de demandes : réessayez dans quelques minutes.</span>';
+    else if(!r.ok)box.innerHTML='<span style="color:#B3261E">Adresse invalide.</span>';
+    else box.textContent='Si votre adresse est autorisée, un lien de connexion vient de vous être envoyé (valable 15 minutes). Ouvrez-le sur ce téléphone.';
+  }catch(_){box.innerHTML='<span style="color:#B3261E">Réseau indisponible : réessayez.</span>'}
+  setTimeout(()=>{$('#btnLink').disabled=false},4000);
+};
+$('#linkMail').onkeydown=e=>{if(e.key==='Enter')$('#btnLink').click()};
+$('#btnAvatar').onclick=()=>modal('Mon compte',`<div class="row"><span class="dot" style="background:var(--blue)">${esc(initials(ME.name))}</span><div><b>${esc(ME.name)}</b><div class="muted">${esc(ME.company)} · ${esc(ME.team||'')}${ME.role==='admin'?' · administrateur':''}</div><div class="muted">${esc(ME.email)}</div></div></div>`,[{label:'Fermer',cls:'grey'},{label:'Se déconnecter',fn:()=>logout('',true)}]);
+
+(async function boot(){
+  try{
+    const h=window.DEMO?{auth_mode:'dev'}:await (await fetch('/api/health')).json();MODE=h.auth_mode;
+    if(MODE==='dev'){
+      $('#devBar').style.display='block';$('#loginDev').style.display='block';
+      if(window.DEMO){
+        $('#devBar').innerHTML='Démonstration : données fictives, gardées dans ce navigateur seulement · <a href="#" id="demoReset" style="color:#fff;text-decoration:underline">réinitialiser</a>';
+        $('#demoReset').onclick=e=>{e.preventDefault();window.demoReset()};
+      }
+    }
+    else{
+      $('#loginDevForm').style.display='none';$('#loginProd').style.display='block';
+      if(h.google){$('#btnGoogle').style.display='block';$('#orProd').style.display='block'}
+      localStorage.removeItem(KEY);   /* ancienne adresse du mode dev : plus utilisée */
+    }
+  }catch(e){$('#loginMsg').textContent='Serveur injoignable.';return}
+  if(MODE!=='dev'||localStorage.getItem(KEY)){try{await enter()}catch(e){logout()}}
+})();
+/* application laissée ouverte (la nuit par exemple) : on resynchronise la date et l'heure du serveur au retour */
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ME&&Date.now()-RULES_AT>1800000)enter().catch(()=>logout())});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>

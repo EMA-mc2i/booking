@@ -1,0 +1,2 @@
+Démonstration de l'application de réservation (postes, bulles, salles). Données fictives, aucune connexion,
+tout reste dans le navigateur. Fichiers générés par build_demo.py : ne pas modifier à la main.
